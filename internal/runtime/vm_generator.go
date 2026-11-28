@@ -823,9 +823,14 @@ var vmYielded completion
 // it resumes is on the stack: the loop goes on in that frame.
 var errResumed error = vmResumedError{}
 
-// vmResumedError is the type of errResumed alone, so that isResumed is a
-// comparison of the type word, not a call comparing two errors.
-type vmResumedError struct{}
+// errResumedStopped is what ret returns when the resume it went on with
+// ended the run.
+var errResumedStopped error = vmResumedError{stopped: true}
+
+// vmResumedError is the type of errResumed and errResumedStopped alone,
+// so that isResumed is a comparison of the type word, not a call
+// comparing two errors.
+type vmResumedError struct{ stopped bool }
 
 func (vmResumedError) Error() string { return "a generator's frame was pushed" }
 

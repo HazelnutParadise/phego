@@ -1090,6 +1090,14 @@ func (s *vmState) tooFewArguments(argc int) error {
 // ret returns v (owned) from the top frame to its caller.
 func (s *vmState) ret(v value) error {
 	f := s.frames[len(s.frames)-1]
+	if f.resumed {
+		// The frame of a generator an instruction of this loop resumed:
+		// its resume goes on instead.
+		if s.genReturned(f, v) {
+			return errResumed
+		}
+		return errResumedStopped
+	}
 	dest := f.dest
 	f.ctor = false // the constructor completed
 	err := s.pop(true)

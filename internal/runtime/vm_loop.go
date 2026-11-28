@@ -917,15 +917,6 @@ func (s *vmState) loop() {
 				goto raise
 			}
 		}
-		if f.resumed {
-			// A generator an instruction of this loop resumed returned.
-			ok := s.genReturned(f, rv)
-			rv = value{}
-			if !ok {
-				return
-			}
-			goto reload
-		}
 		if len(s.frames) == s.floor {
 			s.ended = true
 			s.end = completion{kind: endReturn, value: rv, returnOwned: true}
@@ -933,6 +924,14 @@ func (s *vmState) loop() {
 		}
 		if err := s.ret(rv); err != nil {
 			rv = value{}
+			if e, ok := err.(vmResumedError); ok {
+				// A generator an instruction of this loop resumed
+				// returned, and its resume went on (genReturned).
+				if e.stopped {
+					return
+				}
+				goto reload
+			}
 			rerr = err
 			goto raise
 		}
