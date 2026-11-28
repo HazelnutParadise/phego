@@ -70,6 +70,14 @@ type fnCompiler struct {
 	// elemPCs are the instructions that name the element register, by the
 	// placeholder elemReg until finish knows where the temporaries end.
 	elemPCs []int
+	// unwinds is the unwind table so far (format 1.10), with positions in
+	// fc.code; callStarts are the first instructions of the calls an
+	// InitCall, InitMethod, InitStatic or New started and no CallPending
+	// has made yet; tail are the exit stubs placed after the function's
+	// last instruction (stage8.go).
+	unwinds    []bytecode.Unwind
+	callStarts []int
+	tail       []exitStub
 }
 
 // elemReg stands for the function's element Location register in emitted
@@ -128,6 +136,12 @@ func (c *compiler) function(f *ir.Func) (fn bytecode.Function, err error) {
 	fc.cur = positive(f.Line, 1)
 	fc.receive()
 	fc.promote()
+	if f.Generator {
+		// ZEND_GENERATOR_CREATE follows the RECVs: the parameters are
+		// received and checked by the call, the body runs when the
+		// Generator is first resumed.
+		fc.emit(bytecode.OpGeneratorCreate, 0, 0, 0, 0)
+	}
 	for _, s := range f.Body {
 		fc.stmt(s)
 	}
@@ -153,6 +167,7 @@ func (c *compiler) function(f *ir.Func) (fn bytecode.Function, err error) {
 		}
 	}
 	fc.emit(bytecode.OpReturn, 0, r, 0, 0)
+	fc.flushTail()
 	if fc.overReg != 0 {
 		fc.unsupported("expression too large", fc.overReg)
 	}
@@ -396,8 +411,12 @@ func (fc *fnCompiler) signature() {
 	if f.Kind == ir.FuncMain {
 		return
 	}
-	if len(f.Attributes) > 0 {
-		fc.unsupported("function attribute", positive(f.Attributes[0].Line, f.Line))
+	for _, a := range f.Attributes {
+		// #[\ReturnTypeWillChange] on a method is the one attribute the VM
+		// knows (the class table carries it).
+		if f.Kind != ir.FuncMethod || !returnTypeWillChange(a) {
+			fc.unsupported("function attribute", positive(a.Line, f.Line))
+		}
 	}
 	if f.Kind == ir.FuncNamed && isBuiltin(f.Name) {
 		// A hoisted declaration is a CompileError (compiler.compile). A
@@ -405,7 +424,9 @@ func (fc *fnCompiler) signature() {
 		// compile anyway.
 		fc.unsupported("declaration of builtin function "+f.Name+"()", f.Line)
 	}
-	if f.ByRef && f.Kind != ir.FuncArrow {
+	if f.ByRef && f.Kind != ir.FuncArrow && !f.Generator {
+		// A generator declared with & yields by reference; its return
+		// value is a plain value (zend_compile_return).
 		fc.unsupported("return by reference", f.Line)
 	}
 	for _, p := range f.Params {
@@ -416,9 +437,6 @@ func (fc *fnCompiler) signature() {
 		case p.Var == nil:
 			panic(internalError{"parameter without a variable"})
 		}
-	}
-	if f.Generator {
-		fc.unsupported("generator", f.Line)
 	}
 }
 
@@ -499,7 +517,21 @@ func (fc *fnCompiler) emit(op bytecode.Opcode, aux uint16, a, b, cc uint32) int 
 	if a == elemReg || b == elemReg || cc == elemReg {
 		fc.elemPCs = append(fc.elemPCs, len(fc.code)-1)
 	}
-	return len(fc.code) - 1
+	pc := len(fc.code) - 1
+	switch op {
+	case bytecode.OpInitCall, bytecode.OpInitMethod, bytecode.OpInitStatic, bytecode.OpNew:
+		// The call is unfinished from the next instruction on: one whose
+		// start throws never began (cleanup_unfinished_calls skips the
+		// INIT it stopped at).
+		fc.callStarts = append(fc.callStarts, pc+1)
+	case bytecode.OpCallPending, bytecode.OpCallableConvert:
+		start := fc.callStarts[len(fc.callStarts)-1]
+		fc.callStarts = fc.callStarts[:len(fc.callStarts)-1]
+		if op == bytecode.OpCallPending && start < pc {
+			fc.unwinds = append(fc.unwinds, bytecode.Unwind{Kind: bytecode.UnwindPendingCall, Start: uint32(start), End: uint32(pc)})
+		}
+	}
+	return pc
 }
 
 func (fc *fnCompiler) jump(l int) {
@@ -598,6 +630,12 @@ func (fc *fnCompiler) finish(locals int) bytecode.Function {
 	if f.Static || f.Kind != ir.FuncMethod && !closure {
 		fnFlags |= bytecode.FuncNoThis
 	}
+	if f.Generator {
+		fnFlags |= bytecode.FuncGenerator
+		if f.ByRef {
+			fnFlags |= bytecode.FuncByRef
+		}
+	}
 	var captures []bytecode.Capture
 	if closure {
 		fnFlags |= bytecode.FuncClosure
@@ -635,6 +673,7 @@ func (fc *fnCompiler) finish(locals int) bytecode.Function {
 		ReturnType: returnType,
 		Captures:   captures,
 		Handlers:   fc.handlerTable(plen),
+		Unwinds:    fc.unwindTable(plen),
 	}
 }
 
@@ -707,11 +746,11 @@ func (fc *fnCompiler) stmt(n *ir.Node) {
 			fc.exitLoop(li, l.brk)
 		}
 	case ir.OpReturn:
-		if n.Flags&ir.FlagRef != 0 && fc.f.Kind != ir.FuncArrow {
+		if n.Flags&ir.FlagRef != 0 && fc.f.Kind != ir.FuncArrow && !fc.f.Generator {
 			fc.unsupported("return by reference", n.Line)
 		}
 		var notice uint16
-		if fc.f.ByRef && len(n.Kids) > 0 && n.Kids[0] != nil {
+		if fc.f.ByRef && !fc.f.Generator && len(n.Kids) > 0 && n.Kids[0] != nil {
 			// fn &() => expr returns the value of a variable silently;
 			// any other expression is not a reference to return.
 			switch n.Kids[0].Op {
@@ -727,8 +766,10 @@ func (fc *fnCompiler) stmt(n *ir.Node) {
 			r = fc.alloc()
 			fc.emit(bytecode.OpConst, 0, r, fc.c.literal(&ir.Literal{Kind: ir.LitNull}), 0)
 		}
-		switch fc.returnType() {
-		case "", "void", "mixed", "never":
+		switch rt := fc.returnType(); {
+		case rt == "" || rt == "void" || rt == "mixed" || rt == "never" || fc.f.Generator:
+			// A generator's declared type is that of the Generator; what
+			// it returns is not checked (zend_compile_return).
 		default:
 			if r < fc.base {
 				// The check replaces the register with the converted value.
@@ -929,13 +970,20 @@ func (fc *fnCompiler) switchStmt(n *ir.Node) {
 	} else {
 		fc.jump(end)
 	}
-	fc.loops = append(fc.loops, loop{isSwitch: true, brk: end})
+	// A subject that is a temporary lives until the end of the switch, as
+	// PHP frees it with the FREE after the last case body (a break jumps
+	// there; a return or an outer break frees it first, like an iterator).
+	held := subject.cv < 0
+	fc.loops = append(fc.loops, loop{isSwitch: true, brk: end, iter: subject.reg, hasIter: held})
 	for i, cs := range cases {
 		fc.bind(bodies[i])
 		fc.stmt(cs.Kids[1])
 	}
 	fc.popLoop()
 	fc.bind(end)
+	if held {
+		fc.emit(bytecode.OpDrop, 0, subject.reg, 0, 0)
+	}
 }
 
 // foreachStmt compiles a by-value foreach: FE_RESET_R on the subject's line,

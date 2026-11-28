@@ -63,8 +63,12 @@ type vmFrame struct {
 	// names the parameter that is missing, but no prologue Store has run.
 	unreceived bool
 	extra      []value // arguments beyond the declared parameters, for backtraces
-	// Stage 7C, for a function with an exception table: argBase is the
-	// depth of the argument stack when the frame was entered, and pend
+	// generator is the Generator object whose frame this is (stage 8), or
+	// nil: such a frame has storage of its own, outside the value, location
+	// and element stacks, and is pushed and taken off by the resumes.
+	generator *object
+	// argBase is the depth of the argument stack when the frame was
+	// entered (stage 7C, for every frame since stage 8), and pend
 	// the completions its running finally blocks suspended, innermost
 	// last.
 	argBase int
@@ -135,11 +139,17 @@ type vmState struct {
 	// at which the current loop returns to Go (1 for {main}) and nesting
 	// the number of loops running. fetchScratch holds the value a FetchProp
 	// names when the property has no location of its own.
-	declared     []*vmClass
-	classCache   []*class
-	into         vmEnter
-	floor        int
-	nesting      int
+	declared   []*vmClass
+	classCache []*class
+	into       vmEnter
+	floor      int
+	nesting    int
+	// throwing is the exception being thrown while a frame it leaves
+	// releases its values: each exception a destructor raises then becomes
+	// the current one at once, with the one before as its previous
+	// (zend_exception_set_previous), so a destructor that throws an
+	// exception already in the chain makes it current again.
+	throwing     *object
 	fetchScratch value
 	// caches are the run's inline caches (vmCache), allocated on first use.
 	caches []vmCache
@@ -152,6 +162,18 @@ type vmState struct {
 	// that it registered a class that implements Throwable: until then no
 	// object can be an exception.
 	closureClass bool
+	// generatorClass says the run registered Generator and the iterator
+	// interfaces; suspended that the run ended at a yield (stage 8).
+	generatorClass, suspended bool
+	// atLine, when not zero, is the line warnAt reports.
+	atLine int
+	// genErr is the error of a resume genCurrent made itself (a
+	// ClosedGeneratorException thrown into a delegator), for genCur.
+	genErr error
+	// objIters are the run's iterations of Traversable objects: an
+	// iterator register names its slot (vmObjIter).
+	objIters     []vmObjIter
+	freeObjIters []int
 	throwables   bool
 	// traceFloor is the depth of the outermost frame a backtrace shows: 0,
 	// or the depth of a call PHP makes after the frames below are gone
@@ -210,6 +232,11 @@ func (s *vmState) where() (string, int) {
 	if len(s.frames) == 0 {
 		return s.lastFile, s.lastLine
 	}
+	if s.atLine != 0 {
+		// A diagnostic about a declaration: the line of the member.
+		f := s.frames[len(s.frames)-1]
+		return f.fn.files[f.pc], s.atLine
+	}
 	f := s.frames[len(s.frames)-1]
 	return f.fn.files[f.pc], int(f.fn.lines[f.pc])
 }
@@ -218,6 +245,13 @@ func (s *vmState) where() (string, int) {
 // diagnostic cap records the execution's stop, which the loop observes.
 func (s *vmState) warn(level int, message string) {
 	s.x.report(diagnosticLevelName(level), message, false)
+}
+
+// warnAt raises a diagnostic at line of the current file (zend_error_at).
+func (s *vmState) warnAt(level int, message string, line int) {
+	s.atLine = line
+	s.warn(level, message)
+	s.atLine = 0
 }
 
 func (s *vmState) location() (fn string, pc int, file string, line int) {
@@ -329,6 +363,9 @@ func (s *vmState) stop(err error) {
 		if fatal.line > 0 {
 			s.lastLine = fatal.line
 		}
+		if fatal.unknown {
+			s.lastFile, s.lastLine = "", 0
+		}
 		s.x.errors.trailer = "Stack trace:\n" + s.backtrace("", nil) + "\n"
 		s.end = s.x.fail(endFatal, errors.New(fatal.message))
 	case errors.As(err, &c):
@@ -404,6 +441,8 @@ func (s *vmState) setReg(regs []value, r uint32, v value) error {
 func (s *vmState) releaseValue(v value) error {
 	if v.kind == valueReference && v.integer != 0 {
 		s.endRefIter(v)
+	} else if v.kind == valueObject && v.integer < 0 {
+		s.endObjIter(v)
 	}
 	if v.kind >= valueArray {
 		return s.h.release(v)
@@ -531,9 +570,7 @@ func (s *vmState) push(fn *vmFunction, argc int, dest uint32) error {
 		}
 	}
 	s.frames = append(s.frames, fr)
-	if fn.handlers != nil {
-		fr.argBase = len(s.args)
-	}
+	fr.argBase = len(s.args)
 	fr.weak, fr.ctor = into.internal || into.via != 0, into.ctor
 	if argc < fn.required {
 		// ZEND_RECV checks each parameter in order: the type of an
@@ -602,43 +639,48 @@ func (k *vmStack[T]) shrink() {
 	k.cur, k.top = m.cur, m.top
 }
 
+// releaseWindow gives the top frame's windows of the value, location and
+// element stacks back, cleared: its values are released or moved.
+func (s *vmState) releaseWindow(f *vmFrame) {
+	clear(f.locals)
+	clear(f.locs)
+	clear(f.elems)
+	s.vals.top -= len(f.regs) + len(f.locals)
+	s.locs.top -= len(f.locs)
+	s.elems.top -= len(f.elems)
+	if f.freshV {
+		s.vals.shrink()
+	}
+	if f.freshL {
+		s.locs.shrink()
+	}
+	if f.freshE {
+		s.elems.shrink()
+	}
+}
+
 // pop releases the top frame's values and removes it. The values are
 // released for normal ends, returns, throws and exits, as callInScope does;
 // fatal errors and host stops keep them for request teardown.
 func (s *vmState) pop(release bool) error {
 	f := s.frames[len(s.frames)-1]
 	var first error
-	keep := func(err error) {
-		if err != nil {
-			first = s.chainErrors(first, err)
-		}
-	}
-	// The temporaries and the calls the frame started go first, while the
-	// frame is still the current one (cleanup_live_vars and
-	// cleanup_unfinished_calls when an exception unwinds it; a returning
+	keep := func(err error) { first = s.keepError(first, err) }
+	// The calls the frame started and the temporaries go first, while the
+	// frame is still the current one (cleanup_unfinished_calls and
+	// cleanup_live_vars when an exception or exit unwinds it; a returning
 	// frame has none left). Then PHP makes the caller the current frame
-	// and frees the variables (zend_leave_helper). Two differences from
-	// PHP remain and are listed as known gaps: PHP frees the unfinished
-	// calls before the temporaries, and the arguments already pushed for
-	// an unfinished call stay on the argument stack until a handler is
-	// entered or the run ends.
-	for i := range f.regs {
-		v := f.regs[i]
-		f.regs[i] = value{}
-		if release {
-			keep(s.releaseValue(v))
-		}
+	// and frees the variables (zend_leave_helper).
+	if release {
+		s.releaseUnwound(f, nil, true, keep)
+		s.releaseArgs(f, keep)
+	} else if len(s.calls) > 0 {
+		_ = s.dropCalls(len(s.frames))
 	}
+	// The window is reused: scalars, which hold nothing, are cleared too.
+	clear(f.regs)
 	if len(f.pend) > 0 {
 		s.dropPending(f, release)
-	}
-	if len(s.calls) > 0 {
-		// Calls the frame started and never made: an error or exit ended
-		// it between their arguments.
-		err := s.dropCalls(len(s.frames))
-		if release {
-			keep(err)
-		}
 	}
 	f.leaving = len(s.frames) > 1
 	if release {
@@ -679,20 +721,12 @@ func (s *vmState) pop(release bool) error {
 	if f.via != 0 {
 		f.via = 0
 	}
-	clear(f.locals)
-	clear(f.locs)
-	clear(f.elems)
-	s.vals.top -= len(f.regs) + len(f.locals)
-	s.locs.top -= len(f.locs)
-	s.elems.top -= len(f.elems)
-	if f.freshV {
-		s.vals.shrink()
-	}
-	if f.freshL {
-		s.locs.shrink()
-	}
-	if f.freshE {
-		s.elems.shrink()
+	if f.generator == nil {
+		s.releaseWindow(f)
+	} else {
+		clear(f.locals)
+		clear(f.locs)
+		clear(f.elems)
 	}
 	// The frame object is reused. push writes every field it reads; only
 	// what could keep a value alive is cleared here, and only when set, so

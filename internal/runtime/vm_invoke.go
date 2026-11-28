@@ -47,7 +47,10 @@ func (s *vmState) invoke(fn *vmFunction, this value, scope, called *class, args 
 	// The nesting is counted until this call's frames are gone: releasing
 	// their values can run destructors, which nest in turn.
 	s.nesting++
-	defer func() { s.nesting-- }()
+	// The exception an outer frame is being left with is not this run's.
+	throwing := s.throwing
+	s.throwing = nil
+	defer func() { s.nesting--; s.throwing = throwing }()
 	for _, a := range args {
 		a = a.deref()
 		if a.kind >= valueArray {
@@ -473,6 +476,9 @@ func (s *vmState) newObject(f *vmFrame, in *vmInstr) (jump bool, err error) {
 	}
 	if c == closureBuiltin {
 		return false, &Throwable{"Error", "Instantiation of class Closure is not allowed"}
+	}
+	if c == generatorBuiltin {
+		return false, &Throwable{"Error", "The \"Generator\" class is reserved for internal use and cannot be manually instantiated"}
 	}
 	if err := s.prepareClass(c); err != nil {
 		return false, err

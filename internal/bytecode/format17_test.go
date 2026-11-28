@@ -213,11 +213,11 @@ func TestFormat17Opcodes(t *testing.T) {
 			t.Fatalf("Safety(%d) = %+v, %v", op, s, ok)
 		}
 	}
-	if _, ok := Opcode(80).Safety(); ok {
-		t.Fatal("opcode 80 is known")
+	if _, ok := Opcode(83).Safety(); ok {
+		t.Fatal("opcode 83 is known")
 	}
-	if FormatMinor != 9 {
-		t.Fatalf("FormatMinor = %d, want 9", FormatMinor)
+	if FormatMinor != 10 {
+		t.Fatalf("FormatMinor = %d, want 10", FormatMinor)
 	}
 	if CastObject != CastArray+1 || PushAuto != PushLoad+1 || PushTemp != PushAuto+1 || PushResult != PushTemp+1 || PushElement != PushResult+1 {
 		t.Fatalf("format 1.7 Aux values are renumbered: cast %d, push %d %d %d %d", CastObject, PushAuto, PushTemp, PushResult, PushElement)
@@ -537,7 +537,7 @@ func TestFormat17FunctionFields(t *testing.T) {
 		edit   func(*Image)
 		detail string
 	}{
-		"unknown function flag":        {func(i *Image) { i.Functions[0].Flags = FuncUsesThis << 1 }, "unknown function flags"},
+		"unknown function flag":        {func(i *Image) { i.Functions[0].Flags = FuncByRef << 1 }, "unknown function flags"},
 		"return type out of range":     {func(i *Image) { i.Functions[f17am].ReturnType = 999 }, "return type"},
 		"return type far out of range": {func(i *Image) { i.Functions[f17am].ReturnType = 0xffffffff }, "return type"},
 		"return type not a string":     {func(i *Image) { i.Functions[f17am].ReturnType = k17Int + 1 }, "return type"},
@@ -660,7 +660,7 @@ func TestFormat17ClassTableIsVerified(t *testing.T) {
 		"property name out of range": {func(i *Image) { c0(i).Properties[0].Name = 999 }, "invalid property"},
 		"method readonly":            {func(i *Image) { c0(i).Methods[0].Flags = MemberReadonly }, "invalid method"},
 		"method visibility 3":        {func(i *Image) { c0(i).Methods[0].Flags = 3 }, "invalid method"},
-		"method unknown flag":        {func(i *Image) { c0(i).Methods[0].Flags = MemberByRef << 1 }, "invalid method"},
+		"method unknown flag":        {func(i *Image) { c0(i).Methods[0].Flags = MemberReturnTypeWillChange << 1 }, "invalid method"},
 		"method signature not a str": {func(i *Image) { c0(i).Methods[2].Signature = k17Int + 1 }, "invalid method"},
 		"method name not a string":   {func(i *Image) { c0(i).Methods[0].Name = k17Int }, "invalid method"},
 	}

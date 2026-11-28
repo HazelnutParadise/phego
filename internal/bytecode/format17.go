@@ -28,9 +28,18 @@ const (
 	// FuncUsesThis (format 1.8) marks a closure body that uses $this
 	// (ZEND_ACC_USES_THIS): Closure::bind refuses to unbind its object.
 	FuncUsesThis
+	// FuncGenerator (format 1.10) marks a function whose body yields
+	// (ZEND_ACC_GENERATOR): a call returns a Generator at its one
+	// OpGeneratorCreate, and only such a function may yield.
+	FuncGenerator
+	// FuncByRef (format 1.10) marks a function declared to return by
+	// reference (ZEND_ACC_RETURN_REFERENCE). A generator with it yields by
+	// reference and may be iterated by reference.
+	FuncByRef
 
 	functionFlagsKnown17 = FuncStrict | FuncNoThis
-	functionFlagsKnown   = functionFlagsKnown17 | FuncClosure | FuncUsesThis
+	functionFlagsKnown18 = functionFlagsKnown17 | FuncClosure | FuncUsesThis
+	functionFlagsKnown   = functionFlagsKnown18 | FuncGenerator | FuncByRef
 )
 
 // ClassRef says how an instruction names a class. It is the low three bits
@@ -246,6 +255,21 @@ func Roles17(in Instruction) (roles [3]Role, ok bool) {
 		return [3]Role{RoleUse, RoleLocUse, RoleFunc}, true
 	case OpCallableConvert, OpArgByRef:
 		return [3]Role{RoleDef, RoleNone, RoleNone}, aux == 0
+	// Format 1.10.
+	case OpGeneratorCreate:
+		return [3]Role{}, aux == 0
+	case OpYield:
+		f := YieldFlags(aux)
+		roles = [3]Role{RoleDef, RoleNone, RoleNone}
+		if f&YieldValue != 0 {
+			roles[1] = RoleUse
+		}
+		if f&YieldKey != 0 {
+			roles[2] = RoleUse
+		}
+		return roles, f&^yieldFlagsKnown == 0 && (f&(YieldRef|YieldNotice) == 0 || f&YieldValue != 0) && f&YieldRef&(f>>1) == 0
+	case OpYieldFrom:
+		return [3]Role{RoleDef, RoleUse, RoleNone}, aux == 0
 	}
 	return roles, false
 }
@@ -339,6 +363,11 @@ const (
 	MemberReadonly MemberFlags = 1 << 5
 	// MemberByRef marks a method that returns by reference.
 	MemberByRef MemberFlags = 1 << 6
+	// MemberReturnTypeWillChange (format 1.10) marks a method with the
+	// #[\ReturnTypeWillChange] attribute: a return type that is not
+	// compatible with a tentative one of an internal parent raises no
+	// deprecation.
+	MemberReturnTypeWillChange MemberFlags = 1 << 7
 
 	memberFlagsKnown = memberVisMask | MemberStatic | MemberFinal | MemberAbstract | MemberReadonly | MemberByRef
 )
@@ -635,8 +664,11 @@ func verifyClasses(b *budget, image Image, minor uint16, cloneCost bool) error {
 			}
 		}
 		for _, m := range c.Methods {
-			if !name(m.Name) || !optName(m.Signature) || m.Flags&^(memberVisMask|MemberStatic|MemberFinal|MemberAbstract|MemberByRef) != 0 || m.Flags.Visibility() > MemberPrivate {
+			if !name(m.Name) || !optName(m.Signature) || m.Flags&^(memberVisMask|MemberStatic|MemberFinal|MemberAbstract|MemberByRef|MemberReturnTypeWillChange) != 0 || m.Flags.Visibility() > MemberPrivate {
 				return fail("invalid method")
+			}
+			if minor < 10 && m.Flags&MemberReturnTypeWillChange != 0 {
+				return fail(fmt.Sprintf("a method flag needs bytecode format 1.10, but the file declares format 1.%d", minor))
 			}
 			if !unique('m', lowerASCII(image.Constants[m.Name].Bytes)) {
 				return fail("duplicate method name")
@@ -678,6 +710,9 @@ func lowerASCII(s string) string {
 // verifyFunction17 checks the format 1.7 fields of a function.
 func verifyFunction17(image Image, minor uint16, f *Function) error {
 	if err := verifyFunction18(image, minor, f); err != nil {
+		return err
+	}
+	if err := verifyFunction110(minor, f); err != nil {
 		return err
 	}
 	if minor < 7 {
