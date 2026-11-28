@@ -168,39 +168,6 @@ jobs:
           path: ${{ runner.temp }}/benchstat
           if-no-files-found: error
 
-  # W-17 stage 8B: a resumed generator's frame running on the generator's
-  # own storage against copying it into the value stack on every resume,
-  # in one test binary (engineering/decisions/W-17-vm.md, stage 8B).
-  generator-frames:
-    name: generator-frames
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Install benchstat
-        run: go install golang.org/x/perf/cmd/benchstat@v0.0.0-20261009192801-be2c69fb417e
-      - name: Measure
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/benchstat"
-          { uname -a; nproc; grep -m1 'model name' /proc/cpuinfo; echo "commit $(git rev-parse HEAD)"; } | tee "$RUNNER_TEMP/benchstat/generator-frames.system.txt"
-          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/runtime.test" ./internal/runtime
-          (cd internal/runtime && "$RUNNER_TEMP/runtime.test" -test.run '^$' -test.bench '^BenchmarkVMGeneratorFrames$' -test.benchmem -test.count 10) | tee "$RUNNER_TEMP/benchstat/generator-frames.txt"
-          "$(go env GOPATH)/bin/benchstat" -col /frame "$RUNNER_TEMP/benchstat/generator-frames.txt" | tee "$RUNNER_TEMP/benchstat/generator-frames.benchstat.txt"
-      - name: Upload results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: benchstat-generator-frames
-          path: ${{ runner.temp }}/benchstat
-          if-no-files-found: error
-
   # W-17 stage 8B: BenchmarkVMGenerators against PHP 8.5.12 running the
   # same files on the same runner (tools/php-vmbench.php, the pinned image
   # of the runner's architecture, php -n), ten alternating rounds.

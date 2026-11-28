@@ -607,65 +607,11 @@ func (s *vmState) genPush(g, orig *vmGenerator) int {
 		gf.via = orig.via
 	}
 	s.frames = append(s.frames, gf)
-	if vmGenCopyFrames {
-		s.genCopyIn(gf)
-	}
 	if s.h.currentCalledScope != gf.called {
 		s.h.currentCalledScope = gf.called
 	}
 	g.running = true
 	return base
-}
-
-// vmGenCopyFrames makes every resume copy the registers and variables of
-// the generator's frame into a window of the value stack, and back when
-// the frame leaves it, instead of running the frame on the generator's own
-// storage. The benchmark measures it against the production layout
-// (engineering/decisions/W-17-vm.md, stage 8B).
-var vmGenCopyFrames = false
-
-// vmGenCopy is the generator's own storage of a frame genCopyIn moved
-// into the value stack, and whether the window opened a chunk.
-type vmGenCopy struct {
-	regs, locals []value
-	fresh        bool
-}
-
-// genCopyIn moves the values of generator frame gf into a window of the
-// value stack (vmGenCopyFrames).
-func (s *vmState) genCopyIn(gf *vmFrame) {
-	n := len(gf.regs) + len(gf.locals)
-	var win []value
-	fresh := false
-	if top := s.vals.top + n; top <= len(s.vals.cur) {
-		win = s.vals.cur[s.vals.top:top:top]
-		s.vals.top = top
-	} else {
-		win, fresh = s.vals.grow(n), true
-	}
-	copy(win, gf.regs)
-	copy(win[len(gf.regs):], gf.locals)
-	gr := s.genRun()
-	gr.copies = append(gr.copies, vmGenCopy{regs: gf.regs, locals: gf.locals, fresh: fresh})
-	gf.regs, gf.locals = win[:len(gf.regs):len(gf.regs)], win[len(gf.regs):]
-}
-
-// genCopyOut moves the values of generator frame gf back to its own
-// storage and gives the window back (vmGenCopyFrames).
-func (s *vmState) genCopyOut(gf *vmFrame) {
-	gr := s.gens
-	c := gr.copies[len(gr.copies)-1]
-	gr.copies[len(gr.copies)-1] = vmGenCopy{}
-	gr.copies = gr.copies[:len(gr.copies)-1]
-	copy(c.regs, gf.regs)
-	copy(c.locals, gf.locals)
-	clear(gf.regs)
-	clear(gf.locals)
-	s.vals.top -= len(gf.regs) + len(gf.locals)
-	if c.fresh {
-		s.vals.shrink()
-	}
-	gf.regs, gf.locals = c.regs, c.locals
 }
 
 // genPop ends the run of g's frame that genPush began at depth base and
@@ -706,9 +652,6 @@ func (s *vmState) genPop(g *vmGenerator, out *completion, base int, release bool
 			}
 		}
 		g.frame = nil
-	}
-	if vmGenCopyFrames {
-		s.genCopyOut(gf)
 	}
 	if len(s.frames) > base {
 		clear(s.frames[base:])
@@ -853,8 +796,6 @@ type vmGenRun struct {
 	resumes, records []*vmResume
 	pendThrow        *object
 	pendExit         int
-	// copies are the frames genCopyIn moved (vmGenCopyFrames only).
-	copies []vmGenCopy
 	// The first ones live here, so that a run with a generator allocates
 	// once for all of this.
 	objItersBuf [2]vmObjIter
