@@ -593,7 +593,16 @@ Codex 的審查用量在 PR 開出時已用完，依規則改由另一位獨立�
 
 第二位審查者檢查上面的修正，跑了 18 個探測（含 386 映像上的 key 回繞）。找到一個 P2：generator 停在巢狀的位置引數呼叫裡（`f(new D(1), f(new D(2), yield 1))`）時被丟棄，引數照暫存器的編號釋放，外層呼叫的先放；PHP 先放內層。`throw()` 與 finally 的路徑原本就對，因為它們走展開的釋放順序。現在關閉 generator 時，先釋放區域變數、`$this` 與多出來的引數，再把 frame 和它的呼叫放回堆疊，用同一套展開順序釋放。修正前的輸出在 [stage8/review2-before-fix](../implementation/evidence/W-17-vm/stage8/review2-before-fix)，回歸 fixture 是 `generator_*_nested_call_args` 與 `generator_destroy_mixed_call_args`。審查者列為待查的一項也一起補上：驗證器拒絕在建立 generator 之前就 return 的 generator 函式。
 
-修正後三個 profile 各有 1,183 個程式，每個 profile 3,549 個對照全部相同。
+#### 第三次審查
+
+PR 上的 Codex 審查回報用量已經用完，依專案規則改由第三位獨立審查者把關。它檢查第二次審查後的修正，也比對這個分支和 main 在沒有 generator 的程式上的差別，跑了 68 個探測。沒有相對 main 的回歸：沒有 generator 的 22 個探測全部和 PHP 相同，其中 4 個 main 是錯的。找到兩個分支內的問題：
+
+- **P1**：丟棄停在 try／finally 裡的 generator 時，若釋放未完成呼叫的引數或暫存值時解構子丟出例外，finally 會被跳過。現在例外先暫存，finally 照常執行，結束後丟回這個例外；finally 自己丟出例外時，原本的例外接到它的 previous（zend_generator_dtor_storage）。
+- **P2**：第二次審查的修正帶進來的退步。釋放這些值時 generator 的 frame 在堆疊上，解構子的 backtrace 多出 generator 與恢復它的方法那兩格。現在 frame 標成已離開，解構子的呼叫者是下面那個 frame，和 PHP 在呼叫者的 context 裡釋放相同。
+
+修正前的輸出在 [stage8/review3-before-fix](../implementation/evidence/W-17-vm/stage8/review3-before-fix)，回歸 fixture 是 `generator_destroy_dtor_*` 與 `fatal_generator_destroy_dtor_throw_finally`。審查者沒有測到的一項：達到門檻時自動啟動的循環回收（沒有內建函式能觸發，也是既有的已知缺口）。
+
+修正後三個 profile 各有 1,190 個程式，每個 profile 3,570 個對照全部相同。
 
 
 
