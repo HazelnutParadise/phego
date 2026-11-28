@@ -1094,7 +1094,7 @@ func (s *vmState) ret(v value) error {
 		// The frame of a generator an instruction of this loop resumed:
 		// its resume goes on instead.
 		if s.genReturned(f, v) {
-			return errResumed
+			return errResumedOn
 		}
 		return errResumedStopped
 	}

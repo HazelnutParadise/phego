@@ -415,13 +415,6 @@ func (s *vmState) loop() {
 				more, err = s.iterNext(f, in)
 			}
 			if err != nil {
-				if isResumed(err) {
-					// The generator's frame is on the stack.
-					if !s.genStartPending() {
-						return
-					}
-					goto reload
-				}
 				rerr = err
 				goto raise
 			}
@@ -542,13 +535,6 @@ func (s *vmState) loop() {
 			if err := s.callPending(in); err != nil {
 				if err == errNoFrame {
 					break
-				}
-				if isResumed(err) {
-					// The generator's frame is on the stack.
-					if !s.genStartPending() {
-						return
-					}
-					goto reload
 				}
 				rerr = err
 				goto raise
@@ -796,12 +782,10 @@ func (s *vmState) loop() {
 				s.h.currentCalledScope = nil
 			}
 			if f.resumed {
-				// An instruction of this loop resumed it: go on with that
-				// resume.
-				if !s.genYielded(f) {
-					return
-				}
-				goto reload
+				// An instruction of this loop resumed it: raise goes on
+				// with that resume (vmResumedError).
+				rerr = s.genYielded(f)
+				goto raise
 			}
 			s.suspended, s.ended, s.end = true, true, completion{}
 			return
@@ -887,9 +871,6 @@ func (s *vmState) loop() {
 			return
 		}
 		rerr = nil
-	reload:
-		// Another frame is the top one: a handler's, or one a resume of a
-		// generator put on or took off the stack.
 		f = s.frames[len(s.frames)-1]
 		code, regs = f.code, f.regs
 		pc = f.pc
@@ -924,14 +905,6 @@ func (s *vmState) loop() {
 		}
 		if err := s.ret(rv); err != nil {
 			rv = value{}
-			if e, ok := err.(vmResumedError); ok {
-				// A generator an instruction of this loop resumed
-				// returned, and its resume went on (genReturned).
-				if e.stopped {
-					return
-				}
-				goto reload
-			}
 			rerr = err
 			goto raise
 		}

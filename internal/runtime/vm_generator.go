@@ -821,16 +821,33 @@ var vmYielded completion
 
 // errResumed is what an instruction returns once the frame of a generator
 // it resumes is on the stack: the loop goes on in that frame.
-var errResumed error = vmResumedError{}
+var errResumed error = vmResumedError{start: true}
 
-// errResumedStopped is what ret returns when the resume it went on with
-// ended the run.
-var errResumedStopped error = vmResumedError{stopped: true}
+// errResumedOn and errResumedStopped report that a resume went on after
+// its generator's frame left the stack (genYielded, genReturned): the
+// loop goes on at the top frame's pc, or the run ended.
+var (
+	errResumedOn      error = vmResumedError{}
+	errResumedStopped error = vmResumedError{stopped: true}
+)
 
-// vmResumedError is the type of errResumed and errResumedStopped alone,
-// so that isResumed is a comparison of the type word, not a call
-// comparing two errors.
-type vmResumedError struct{ stopped bool }
+// vmResumedError is the type of errResumed, errResumedOn and
+// errResumedStopped alone, so that isResumed is a comparison of the type
+// word, not a call comparing two errors. The loop hands them to raise
+// like an instruction's error, which keeps its own code as it was.
+type vmResumedError struct{ start, stopped bool }
+
+// genResumedOn is raise for a vmResumedError: the pushed frame starts
+// (genStartPending), or the loop goes on, or the run ended.
+func (s *vmState) genResumedOn(e vmResumedError) bool {
+	switch {
+	case e.start:
+		return s.genStartPending()
+	case e.stopped:
+		return false
+	}
+	return true
+}
 
 func (vmResumedError) Error() string { return "a generator's frame was pushed" }
 
@@ -1016,22 +1033,29 @@ func (s *vmState) genLeft(gf *vmFrame, out *completion) (int, error) {
 
 // genYielded and genReturned go on with the top resume after generator
 // frame gf, the top frame, yielded (it is already off the stack) or
-// returned v (owned). They report, like raise, whether the loop goes on at
-// the top frame's pc. They keep the resume's work out of the loop, whose
-// dispatch the extra code would slow down.
+// returned v (owned). genReturned reports, like raise, whether the loop
+// goes on at the top frame's pc; genYielded returns errResumedOn or
+// errResumedStopped for the loop to raise. They keep the resume's work out
+// of the loop, whose dispatch the extra code would slow down.
 //
 // Each does what genLeft said: the instruction fails, another frame of
 // the resume starts, or the instruction finishes (genFinish).
 //
 //go:noinline
-func (s *vmState) genYielded(gf *vmFrame) bool {
+func (s *vmState) genYielded(gf *vmFrame) error {
+	ok := false
 	switch act, err := s.genLeft(gf, nil); act {
 	case vmResumeFailed:
-		return s.raise(err)
+		ok = s.raise(err)
 	case vmResumeAgain:
-		return s.genStartPending()
+		ok = s.genStartPending()
+	default:
+		ok = s.genFinish()
 	}
-	return s.genFinish()
+	if ok {
+		return errResumedOn
+	}
+	return errResumedStopped
 }
 
 //go:noinline

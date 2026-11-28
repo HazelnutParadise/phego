@@ -112,6 +112,11 @@ func (s *vmState) escaped(ex *object) completion {
 // reports true when a handler took over, and the loop then continues at
 // the top frame's pc. Otherwise the run has ended.
 func (s *vmState) raise(err error) bool {
+	if e, ok := err.(vmResumedError); ok {
+		// Not an error: the frames changed for a resume of a generator
+		// (stage 8B), and the loop goes on at the top frame's pc.
+		return s.genResumedOn(e)
+	}
 	if s.ended {
 		return false
 	}
