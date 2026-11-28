@@ -22,12 +22,19 @@ func (s *vmState) loop() {
 	// value of the Return that jumps to ret.
 	var rerr error
 	var rv value
+	// act is what genLeft said about the resume it went on with, and left
+	// how the generator's frame it went on from ended.
+	var act int
+	var left completion
 	for {
 		f.pc = pc
 		s.steps++
 		if s.steps >= s.next && s.slow() {
 			return
 		}
+	again:
+		// An instruction whose resume of a generator is over comes back
+		// here, without a second step, to finish (s.redo).
 		if uint(pc) >= uint(len(code)) {
 			f.pc = len(code) - 1
 			s.stop(s.internal("control reached the end of the function"))
@@ -401,6 +408,8 @@ func (s *vmState) loop() {
 			var more bool
 			var err error
 			switch {
+			case s.redo:
+				more, err = s.iterResumed(f, in)
 			case in.op == bytecode.OpIterInit && in.aux&uint16(bytecode.IterByRef) != 0:
 				more, err = s.iterInitRef(f, in)
 			case in.op == bytecode.OpIterInit:
@@ -415,6 +424,9 @@ func (s *vmState) loop() {
 				more, err = s.iterNext(f, in)
 			}
 			if err != nil {
+				if err == errResumed {
+					goto resumed
+				}
 				rerr = err
 				goto raise
 			}
@@ -532,9 +544,18 @@ func (s *vmState) loop() {
 				goto raise
 			}
 		case bytecode.OpCallPending:
-			if err := s.callPending(in); err != nil {
+			var err error
+			if s.redo {
+				err = s.genCallResumed(in)
+			} else {
+				err = s.callPending(in)
+			}
+			if err != nil {
 				if err == errNoFrame {
 					break
+				}
+				if err == errResumed {
+					goto resumed
 				}
 				rerr = err
 				goto raise
@@ -781,6 +802,12 @@ func (s *vmState) loop() {
 			} else {
 				s.h.currentCalledScope = nil
 			}
+			if f.resumed {
+				// An instruction of this loop resumed it: go on with that
+				// resume.
+				act, rerr = s.genLeft(f, nil)
+				goto resumeAct
+			}
 			s.suspended, s.ended, s.end = true, true, completion{}
 			return
 		case bytecode.OpLeave:
@@ -892,6 +919,13 @@ func (s *vmState) loop() {
 				goto raise
 			}
 		}
+		if f.resumed {
+			// A generator an instruction of this loop resumed returned.
+			left = completion{kind: endReturn, value: rv, returnOwned: true}
+			act, rerr = s.genLeft(f, &left)
+			rv, left = value{}, completion{}
+			goto resumeAct
+		}
 		if len(s.frames) == s.floor {
 			s.ended = true
 			s.end = completion{kind: endReturn, value: rv, returnOwned: true}
@@ -909,6 +943,34 @@ func (s *vmState) loop() {
 		f = s.frames[len(s.frames)-1]
 		code, regs = f.code, f.regs
 		pc = f.pc + 1
+		continue
+	resumeAct:
+		// genLeft went on with a resume after its generator's frame left.
+		if act == vmResumeFailed {
+			// The instruction that resumed it fails.
+			f = s.frames[len(s.frames)-1]
+			code, regs = f.code, f.regs
+			pc = f.pc
+			goto raise
+		}
+		rerr = nil
+		if act == vmResumeDone {
+			// The instruction finishes, without another step.
+			f = s.frames[len(s.frames)-1]
+			code, regs = f.code, f.regs
+			pc = f.pc
+			s.redo = true
+			goto again
+		}
+	resumed:
+		// A generator's frame is on the stack: the loop goes on there, or
+		// in the handler of the exception it starts with.
+		if !s.genStartPending() {
+			return
+		}
+		f = s.frames[len(s.frames)-1]
+		code, regs = f.code, f.regs
+		pc = f.pc
 	}
 }
 

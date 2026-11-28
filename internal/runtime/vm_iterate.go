@@ -13,7 +13,7 @@ import (
 // methods, after IteratorAggregate::getIterator has given one.
 //
 // An iterator register of a foreach over such an object holds the Iterator
-// (an owner) and names a slot of vmState.objIters with a negative integer
+// (an owner) and names a slot of vmGenRun.objIters with a negative integer
 // field; a plain object's iteration keeps its property position there.
 
 // vmObjIter is the state of one foreach over a Traversable object: the
@@ -32,12 +32,16 @@ func (s *vmState) objIterOf(v value) *vmObjIter {
 	if v.kind != valueObject || v.integer >= 0 {
 		return nil
 	}
-	id := -v.integer
-	slot := int(uint32(id)) - 1
-	if slot < 0 || slot >= len(s.objIters) {
+	r := s.gens
+	if r == nil {
 		return nil
 	}
-	if it := &s.objIters[slot]; it.live && it.gen == uint32(id>>32) {
+	id := -v.integer
+	slot := int(uint32(id)) - 1
+	if slot < 0 || slot >= len(r.objIters) {
+		return nil
+	}
+	if it := &r.objIters[slot]; it.live && it.gen == uint32(id>>32) {
 		return it
 	}
 	return nil
@@ -47,16 +51,17 @@ func (s *vmState) objIterOf(v value) *vmObjIter {
 // returns the register value that holds o (owned by the caller) and names
 // the state.
 func (s *vmState) newObjIter(o *object) value {
+	r := s.genRun()
 	var slot int
-	if n := len(s.freeObjIters); n > 0 {
-		slot = s.freeObjIters[n-1]
-		s.freeObjIters = s.freeObjIters[:n-1]
+	if n := len(r.freeObjIters); n > 0 {
+		slot = r.freeObjIters[n-1]
+		r.freeObjIters = r.freeObjIters[:n-1]
 	} else {
-		slot = len(s.objIters)
-		s.objIters = append(s.objIters, vmObjIter{})
+		slot = len(r.objIters)
+		r.objIters = append(r.objIters, vmObjIter{})
 	}
-	gen := s.objIters[slot].gen + 1
-	s.objIters[slot] = vmObjIter{live: true, gen: gen}
+	gen := r.objIters[slot].gen + 1
+	r.objIters[slot] = vmObjIter{live: true, gen: gen}
 	return value{kind: valueObject, object: o, integer: -(int64(gen)<<32 | int64(slot+1))}
 }
 
@@ -69,7 +74,7 @@ func (s *vmState) endObjIter(v value) {
 	key := it.key
 	*it = vmObjIter{gen: it.gen}
 	if it.gen != math.MaxUint32 {
-		s.freeObjIters = append(s.freeObjIters, int(uint32(-v.integer))-1)
+		s.gens.freeObjIters = append(s.gens.freeObjIters, int(uint32(-v.integer))-1)
 	}
 	_ = s.releaseValue(key)
 }
@@ -281,52 +286,148 @@ func (s *vmState) iterInitTraversable(f *vmFrame, in *vmInstr, o *object, byRef 
 	if err != nil {
 		return false, err
 	}
+	if it.object.gen != nil {
+		// zend_generator_rewind: the generator runs to its first yield in
+		// this loop. The record holds the iterator.
+		r := s.genAcquire(vmResumeIterInit, it.object, f)
+		r.byRef = byRef
+		if genNeedsInit(it.object.gen) {
+			r.phase = 1
+			if err := s.genResumeIn(r, true); err != nil {
+				if err == errResumed {
+					return false, err
+				}
+				return false, s.genResumeFailed(r, err)
+			}
+		}
+		return s.iterInitRewound(f, in, r)
+	}
 	if err := s.iterRewind(it.object); err != nil {
 		_ = s.releaseValue(it)
 		return false, err
 	}
-	ok, err := s.iterValid(it.object)
+	return s.iterInitValid(f, in, it.object, byRef)
+}
+
+// iterInitRewound finishes the rewind of the generator of IterInit record
+// r after it ran to its first yield, and checks it.
+func (s *vmState) iterInitRewound(f *vmFrame, in *vmInstr, r *vmResume) (bool, error) {
+	o, byRef := r.og, r.byRef
+	s.genRelease(r)
+	if !o.gen.atFirst {
+		_ = s.releaseObject(o)
+		return false, &Throwable{"Exception", "Cannot rewind a generator that was already run"}
+	}
+	return s.iterInitValid(f, in, o, byRef)
+}
+
+// iterInitValid checks the rewound iterator o (owned) of an IterInit: an
+// empty one is released, and otherwise the iterator register holds it.
+func (s *vmState) iterInitValid(f *vmFrame, in *vmInstr, o *object, byRef bool) (bool, error) {
+	ok, err := s.iterValid(o)
 	if err != nil || !ok {
-		if rerr := s.releaseValue(it); err == nil {
+		if rerr := s.releaseObject(o); err == nil {
 			err = rerr
 		}
 		return false, err
 	}
-	r := s.newObjIter(it.object)
+	r := s.newObjIter(o)
 	r.boolean = byRef
 	f.regs[in.a] = r
 	return true, nil
 }
 
+// iterResumed is the IterInit or IterNext of frame f that runs again once
+// the resume of its generator is over (vmState.redo): it goes on from
+// where it stopped.
+func (s *vmState) iterResumed(f *vmFrame, in *vmInstr) (bool, error) {
+	r, err := s.genTakeDone(f)
+	if err != nil {
+		return false, err
+	}
+	if r.kind == vmResumeIterInit {
+		return s.iterInitRewound(f, in, r)
+	}
+	return s.iterNextGenerator(f, in, r)
+}
+
+// iterNextGenerator moves the generator of IterNext record r forward, as
+// iterForward does, in this loop: phase 0 makes sure it started, phase 1
+// resumes it. Then the fetch goes on.
+func (s *vmState) iterNextGenerator(f *vmFrame, in *vmInstr, r *vmResume) (bool, error) {
+	err := error(nil)
+	if r.phase == 0 {
+		r.phase = 1
+		if genNeedsInit(r.og.gen) {
+			err = s.genResumeIn(r, true)
+		}
+	}
+	if err == nil && r.phase == 1 {
+		r.phase = 2
+		err = s.genResumeIn(r, false)
+	}
+	if err != nil {
+		if err == errResumed {
+			return false, err
+		}
+		return false, s.genResumeFailed(r, err)
+	}
+	o, byRef := r.og, r.byRef
+	s.genRelease(r)
+	return s.iterFetchGenerator(f, in, o, byRef, false)
+}
+
 // iterNextTraversable is ZEND_FE_FETCH_R and FE_FETCH_RW on the Iterator in
 // iterator register in.a: it moves forward (but for the first element),
 // checks it is still valid, reads the current element and, when the next
-// instruction takes the key, the key, before the element is assigned.
+// instruction takes the key, the key, before the element is assigned. A
+// generator is moved forward in this loop (iterNextGenerator).
 func (s *vmState) iterNextTraversable(f *vmFrame, in *vmInstr) (bool, error) {
 	reg := f.regs[in.a]
 	st := s.objIterOf(reg)
 	if st == nil {
 		return false, s.unsupported("advancing an iterator that IterInit did not create")
 	}
-	pc := f.pc
-	withKey := pc+1 < len(f.code) && f.code[pc+1].op == bytecode.OpIterKey && f.code[pc+1].b == in.a
 	o := reg.object
-	o.refcount++
-	defer func() { _ = s.releaseObject(o) }()
 	index := st.index
 	first := index == 0
 	index++
 	st.index = index
+	if o.gen != nil {
+		// The iterator register holds the generator throughout: the code
+		// the resume runs cannot reach the register.
+		if first {
+			return s.iterFetchGenerator(f, in, o, reg.boolean, true)
+		}
+		r := s.genAcquire(vmResumeIterNext, o, f)
+		r.byRef = reg.boolean
+		return s.iterNextGenerator(f, in, r)
+	}
+	o.refcount++
 	if !first {
 		if err := s.iterForward(o); err != nil {
+			_ = s.releaseObject(o)
 			return false, err
 		}
+	}
+	return s.iterFetchTraversable(f, in, o, reg.boolean, first)
+}
+
+// iterFetchTraversable is the rest of the fetch of IterNext on Iterator o,
+// which the fetch holds; byRef is the iteration's flag. It checks the
+// iterator is still valid (but for the first element) and reads the
+// element and the key.
+func (s *vmState) iterFetchTraversable(f *vmFrame, in *vmInstr, o *object, byRef, first bool) (bool, error) {
+	defer func() { _ = s.releaseObject(o) }()
+	pc := f.pc
+	withKey := pc+1 < len(f.code) && f.code[pc+1].op == bytecode.OpIterKey && f.code[pc+1].b == in.a
+	if !first {
 		ok, err := s.iterValid(o)
 		if err != nil || !ok {
 			return false, err
 		}
 	}
-	v, err := s.iterCurrent(o, reg.boolean)
+	v, err := s.iterCurrent(o, byRef)
 	if err != nil {
 		return false, err
 	}
@@ -337,8 +438,53 @@ func (s *vmState) iterNextTraversable(f *vmFrame, in *vmInstr) (bool, error) {
 			return false, err
 		}
 	}
+	return s.iterFetched(f, in, v, k, withKey, byRef)
+}
+
+// iterFetchGenerator is the rest of the fetch of IterNext on generator o:
+// after it moved forward (but for the first element) it is still valid,
+// and its current element and key are read (the functions of
+// zend_generator_iterator). No PHP code runs between them, so they share
+// one zend_generator_ensure_initialized and one zend_generator_get_current.
+func (s *vmState) iterFetchGenerator(f *vmFrame, in *vmInstr, o *object, byRef, first bool) (bool, error) {
+	pc := f.pc
+	withKey := pc+1 < len(f.code) && f.code[pc+1].op == bytecode.OpIterKey && f.code[pc+1].b == in.a
+	g := o.gen
+	if err := s.genEnsureInit(o); err != nil {
+		return false, err
+	}
+	root, err := s.genCur(g)
+	if err != nil {
+		return false, err
+	}
+	if !first && g.frame == nil {
+		return false, nil
+	}
+	v := root.value
+	if !byRef {
+		v = v.deref()
+	}
+	if v.kind == valueUndefined {
+		v = nullValue()
+	} else {
+		retain(v)
+	}
+	var k value
+	if withKey {
+		if k = root.key.deref(); k.kind == valueUndefined {
+			k = nullValue()
+		} else {
+			retain(k)
+		}
+	}
+	return s.iterFetched(f, in, v, k, withKey, byRef)
+}
+
+// iterFetched assigns element v and keeps key k (both owned) of a fetch of
+// IterNext over a Traversable object.
+func (s *vmState) iterFetched(f *vmFrame, in *vmInstr, v, k value, withKey, byRef bool) (bool, error) {
 	// The register's state may have moved while user code ran.
-	if st = s.objIterOf(f.regs[in.a]); st != nil {
+	if st := s.objIterOf(f.regs[in.a]); st != nil {
 		old := st.key
 		st.key, st.hasKey = k, withKey
 		if err := s.releaseValue(old); err != nil {
@@ -348,7 +494,7 @@ func (s *vmState) iterNextTraversable(f *vmFrame, in *vmInstr) (bool, error) {
 	} else {
 		_ = s.releaseValue(k)
 	}
-	if reg.boolean {
+	if byRef {
 		// FE_FETCH_RW of a generator that yields by reference: the
 		// destination shares the reference.
 		if v.kind != valueReference {
@@ -373,7 +519,7 @@ func (s *vmState) iterNextTraversable(f *vmFrame, in *vmInstr) (bool, error) {
 		f.regs[in.b] = v
 		return true, s.releaseValue(old)
 	}
-	err = s.iterStore(f, in.aux, in.b, v)
+	err := s.iterStore(f, in.aux, in.b, v)
 	if rerr := s.releaseValue(v); err == nil {
 		err = rerr
 	}

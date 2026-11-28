@@ -138,6 +138,35 @@ func (s *vmState) raise(err error) bool {
 // when a handler took that exception over.
 func (s *vmState) exitFrames(code int) bool {
 	for len(s.frames) > s.floor {
+		if top := s.frames[len(s.frames)-1]; top.resumed {
+			// The frame of a generator an instruction of this loop
+			// resumed: the exit leaves it, and goes on through the
+			// generators that yield from it, then the instruction.
+			left := completion{kind: endExit, code: code}
+			act, err := s.genLeft(top, &left)
+			switch act {
+			case vmResumeAgain:
+				gr := s.gens
+				if ex := gr.pendThrow; ex != nil {
+					// A destructor's exception replaced the exit.
+					gr.pendThrow = nil
+					return s.throwObject(ex)
+				}
+				if c := gr.pendExit; c != 0 {
+					gr.pendExit, code = 0, c-1
+					continue
+				}
+			case vmResumeFailed:
+				var c completion
+				if errors.As(err, &c) && c.kind == endExit {
+					code = c.code
+					continue
+				}
+				return s.raise(err)
+			}
+			s.stop(s.internal("a resume went on after an exit left its generator"))
+			return false
+		}
 		if err := s.pop(true); err != nil {
 			return s.raise(err)
 		}
@@ -244,6 +273,37 @@ func (s *vmState) throwObject(ex *object) bool {
 			return true
 		}
 		s.discardPending(f, -1, ex)
+		if f.resumed {
+			// The frame of a generator an instruction of this loop
+			// resumed: the exception leaves it, and is thrown into the
+			// generator that yields from it or goes on from the
+			// instruction (zend_generator_resume).
+			left := completion{kind: endThrow, err: &vmThrown{object: ex}}
+			act, err := s.genLeft(f, &left)
+			switch act {
+			case vmResumeAgain:
+				gr := s.gens
+				if next := gr.pendThrow; next != nil {
+					gr.pendThrow = nil
+					ex = next
+					continue
+				}
+			case vmResumeFailed:
+				var c completion
+				if errors.As(err, &c) && c.kind == endExit {
+					return s.exitFrames(c.code)
+				}
+				next, ok, fail := s.thrownObject(err)
+				if !ok {
+					s.stop(fail)
+					return false
+				}
+				ex = next
+				continue
+			}
+			s.stop(s.internal("a resume went on after an exception left its generator"))
+			return false
+		}
 		if len(s.frames) <= s.floor {
 			s.ended = true
 			s.end = s.escaped(ex)
