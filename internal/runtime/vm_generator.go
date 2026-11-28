@@ -823,17 +823,53 @@ func (s *vmState) runGeneratorFinally(g *vmGenerator, target int) completion {
 		live = gf.fn.handlers[hi].live
 	}
 	var first error
-	s.frames = append(s.frames, gf)
-	s.genResumeCalls(g, gf)
-	s.releaseUnwound(gf, live, false, func(err error) { first = s.keepError(first, err) })
-	s.releaseArgs(gf, func(err error) { first = s.keepError(first, err) })
-	s.frames = s.frames[:len(s.frames)-1]
+	s.genReleaseUnfinished(g, gf, live, func(err error) { first = s.keepError(first, err) })
+	// An exception a destructor threw there waits while the finally block
+	// runs, and comes back after it: as the current exception, or as the
+	// previous of one the block threw (zend_generator_dtor_storage).
+	var saved *object
 	if first != nil {
-		return completion{kind: endThrow, err: first}
+		ex, ok, fail := s.thrownObject(first)
+		if !ok {
+			var c completion
+			if errors.As(fail, &c) {
+				return c
+			}
+			return s.x.fail(endInternal, fail)
+		}
+		saved = ex
 	}
 	gf.pend = append(gf.pend[:0], vmPending{h: gf.fn.finallyAt[gf.pc], kind: pendClose})
 	gf.pc = target - 1
-	return s.runGenerator(g, g)
+	out := s.runGenerator(g, g)
+	if saved != nil {
+		switch next := s.thrownOf(out); {
+		case next != nil:
+			s.setPrevious(next, saved)
+		case out.kind == endNormal || out.kind == endReturn:
+			out = completion{kind: endThrow, err: &vmThrown{object: saved}}
+		default:
+			_ = s.releaseObject(saved)
+		}
+	}
+	return out
+}
+
+// genReleaseUnfinished frees the unfinished execution of gf, g's suspended
+// frame: the calls it is building innermost first and then the
+// temporaries that live does not keep, in the unwinding's order. The frame
+// stands on the stack meanwhile, marked as left, so a destructor that runs
+// there has the frame below it as its caller, as PHP frees these in the
+// caller's context (zend_generator_cleanup_unfinished_execution).
+func (s *vmState) genReleaseUnfinished(g *vmGenerator, gf *vmFrame, live []uint32, keep func(error)) {
+	via, leaving := gf.via, gf.leaving
+	gf.via, gf.leaving = 0, true
+	s.frames = append(s.frames, gf)
+	s.genResumeCalls(g, gf)
+	s.releaseUnwound(gf, live, live == nil, keep)
+	s.releaseArgs(gf, keep)
+	s.frames = s.frames[:len(s.frames)-1]
+	gf.via, gf.leaving = via, leaving
 }
 
 // closeGenerator is zend_generator_close for a generator that did not
@@ -868,11 +904,7 @@ func (s *vmState) closeGenerator(g *vmGenerator) error {
 	// The unfinished execution goes last, in the unwinding's order: its
 	// calls, innermost first, then its temporaries
 	// (zend_generator_cleanup_unfinished_execution).
-	s.frames = append(s.frames, gf)
-	s.genResumeCalls(g, gf)
-	s.releaseUnwound(gf, nil, true, keep)
-	s.releaseArgs(gf, keep)
-	s.frames = s.frames[:len(s.frames)-1]
+	s.genReleaseUnfinished(g, gf, nil, keep)
 	clear(gf.regs)
 	s.dropPending(gf, true)
 	if c := gf.closure; c != nil {
