@@ -169,13 +169,12 @@ type vmState struct {
 	// that it registered a class that implements Throwable: until then no
 	// object can be an exception. generatorClass says the run registered
 	// Generator and the iterator interfaces; suspended that a nested run
-	// ended at a yield (stage 8); redo that the loop runs the instruction
-	// whose resume of a generator is over again, to finish it (stage 8B).
+	// ended at a yield (stage 8).
 	// globalsKept says {main}'s variables were handed to the execution as
 	// its symbol table (keepGlobals). offsetValid and ended are described
 	// with offsetLast and end.
-	closureClass, throwables, generatorClass, suspended, redo bool
-	globalsKept, offsetValid, ended                           bool
+	closureClass, throwables, generatorClass, suspended bool
+	globalsKept, offsetValid, ended                     bool
 	// atLine, when not zero, is the line warnAt reports.
 	atLine int
 	// gens holds the run's generator and Traversable state, allocated on

@@ -337,11 +337,10 @@ func (s *vmState) iterInitValid(f *vmFrame, in *vmInstr, o *object, byRef bool) 
 	return true, nil
 }
 
-// iterResumed is the IterInit or IterNext of frame f that runs again once
-// the resume of its generator is over (vmState.redo): it goes on from
-// where it stopped.
+// iterResumed finishes the IterInit or IterNext of frame f once the
+// resume of its generator is over: it goes on from where it stopped.
 func (s *vmState) iterResumed(f *vmFrame, in *vmInstr) (bool, error) {
-	r, err := s.genTakeDone(f)
+	r, err := s.genTakeDone(f, false)
 	if err != nil {
 		return false, err
 	}

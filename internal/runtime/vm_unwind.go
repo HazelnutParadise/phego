@@ -142,8 +142,7 @@ func (s *vmState) exitFrames(code int) bool {
 			// The frame of a generator an instruction of this loop
 			// resumed: the exit leaves it, and goes on through the
 			// generators that yield from it, then the instruction.
-			left := completion{kind: endExit, code: code}
-			act, err := s.genLeft(top, &left)
+			act, err := s.genLeftExit(top, code)
 			switch act {
 			case vmResumeAgain:
 				gr := s.gens
@@ -157,9 +156,8 @@ func (s *vmState) exitFrames(code int) bool {
 					continue
 				}
 			case vmResumeFailed:
-				var c completion
-				if errors.As(err, &c) && c.kind == endExit {
-					code = c.code
+				if c, ok := exitCodeOf(err); ok {
+					code = c
 					continue
 				}
 				return s.raise(err)
@@ -278,8 +276,7 @@ func (s *vmState) throwObject(ex *object) bool {
 			// resumed: the exception leaves it, and is thrown into the
 			// generator that yields from it or goes on from the
 			// instruction (zend_generator_resume).
-			left := completion{kind: endThrow, err: &vmThrown{object: ex}}
-			act, err := s.genLeft(f, &left)
+			act, err := s.genLeftThrow(f, ex)
 			switch act {
 			case vmResumeAgain:
 				gr := s.gens
@@ -289,9 +286,8 @@ func (s *vmState) throwObject(ex *object) bool {
 					continue
 				}
 			case vmResumeFailed:
-				var c completion
-				if errors.As(err, &c) && c.kind == endExit {
-					return s.exitFrames(c.code)
+				if code, ok := exitCodeOf(err); ok {
+					return s.exitFrames(code)
 				}
 				next, ok, fail := s.thrownObject(err)
 				if !ok {

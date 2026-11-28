@@ -433,7 +433,10 @@ func (s *vmState) genResume(orig *object) error {
 	r := vmResumeState{og: orig.gen}
 	run, err := s.genResumeNext(&r, nil)
 	for run && err == nil {
-		out := s.runGenerator(r.g, r.og)
+		out, fetched, ferr := s.runGenerator(r.g, r.og)
+		if fetched || ferr != nil {
+			return ferr
+		}
 		run, err = s.genResumeNext(&r, &out)
 	}
 	return err
@@ -516,16 +519,47 @@ func (s *vmState) genResumeNext(r *vmResumeState, out *completion) (bool, error)
 		}
 	}
 	og.atFirst = false
-	if g.values.kind != valueUndefined && g.throwIn == nil && g.exitIn == 0 {
-		more, err := s.genNextDelegated(g)
-		if err != nil {
-			return false, err
-		}
-		if more {
-			return false, nil
-		}
-	}
 	return true, nil
+}
+
+// genFetchDelegated is zend_generator_get_next_delegated_value at the start
+// of a resume of g, whose frame genPush has put on the stack, so that the
+// methods of the iterator it yields from see it in a backtrace. It reports
+// true when the array or iterator gave the next element: the resume is
+// then over without the frame running. An exception or an exit the
+// iterator raised is thrown into g, or unwinds it, at its yield from; any
+// other error ends the resume.
+func (s *vmState) genFetchDelegated(g *vmGenerator) (bool, error) {
+	if g.values.kind == valueUndefined || g.throwIn != nil || g.exitIn != 0 {
+		return false, nil
+	}
+	more, err := s.genNextDelegated(g)
+	if err == nil || more {
+		return more, err
+	}
+	if code, ok := exitCodeOf(err); ok {
+		g.exitIn = code + 1
+		return false, nil
+	}
+	ex, ok, _ := s.thrownObject(err)
+	if !ok {
+		return false, err
+	}
+	g.throwIn = ex
+	return false, nil
+}
+
+// exitCodeOf reports the status of an exit that err is. It is a function
+// of its own so that callers on the paths of the loop do not hold a
+// completion in their frames.
+//
+//go:noinline
+func exitCodeOf(err error) (int, bool) {
+	var c completion
+	if errors.As(err, &c) && c.kind == endExit {
+		return c.code, true
+	}
+	return 0, false
 }
 
 // genEnterCheck is what a resume checks before a generator's frame runs:
@@ -549,7 +583,9 @@ func (s *vmState) genEnterCheck() error {
 // suspended at their yield from, as PHP links them for the backtrace
 // (zend_generator_check_placeholder_frame): the outermost one shows the
 // method of Generator that resumed it. It returns the depth below those
-// frames, and g is running.
+// frames, and g is running. The calls the frame suspended with go back on
+// the stacks afterwards (genResumeCalls), after the delegated value, as
+// zend_generator_resume restores the frozen call stack.
 func (s *vmState) genPush(g, orig *vmGenerator) int {
 	gf := g.frame
 	gf.boundary = true
@@ -574,7 +610,6 @@ func (s *vmState) genPush(g, orig *vmGenerator) int {
 	if vmGenCopyFrames {
 		s.genCopyIn(gf)
 	}
-	s.genResumeCalls(g, gf)
 	if s.h.currentCalledScope != gf.called {
 		s.h.currentCalledScope = gf.called
 	}
@@ -692,17 +727,27 @@ func releasesOn(kind endKind) bool {
 // returns or an exception or exit leaves it, as a nested run. orig is the
 // generator the resume was made for, whose method (orig.via) a backtrace
 // shows below the frame.
-func (s *vmState) runGenerator(g, orig *vmGenerator) completion {
+// fetched says the frame did not run because the array or iterator g
+// yields from gave the next element, and err is an error that ended the
+// resume before the frame ran.
+func (s *vmState) runGenerator(g, orig *vmGenerator) (out completion, fetched bool, err error) {
 	if err := s.genEnterCheck(); err != nil {
-		return err.(completion)
+		return err.(completion), false, nil
 	}
 	s.nesting++
 	throwing := s.throwing
 	s.throwing = nil
-	ended, end, floor := s.ended, s.end, s.floor
-	s.ended, s.end = false, completion{}
 	base := s.genPush(g, orig)
 	gf := g.frame
+	if fetched, err := s.genFetchDelegated(g); fetched || err != nil {
+		s.genPop(g, nil, base, false)
+		s.throwing = throwing
+		s.nesting--
+		return completion{}, fetched, err
+	}
+	s.genResumeCalls(g, gf)
+	ended, end, floor := s.ended, s.end, s.floor
+	s.ended, s.end = false, completion{}
 	s.floor = len(s.frames)
 	switch {
 	case g.throwIn != nil:
@@ -726,7 +771,7 @@ func (s *vmState) runGenerator(g, orig *vmGenerator) completion {
 		gf.pc++
 		s.loop()
 	}
-	out := s.end
+	out = s.end
 	if s.suspended {
 		s.suspended = false
 		s.genPop(g, nil, base, false)
@@ -737,7 +782,7 @@ func (s *vmState) runGenerator(g, orig *vmGenerator) completion {
 	s.ended, s.end, s.floor = ended, end, floor
 	s.throwing = throwing
 	s.nesting--
-	return out
+	return out, false, nil
 }
 
 // W-17 stage 8B: the resumes an instruction makes run in its own loop.
@@ -745,8 +790,8 @@ func (s *vmState) runGenerator(g, orig *vmGenerator) completion {
 // frame, the loop runs it like any frame, and when the frame yields,
 // returns or is left by an exception or exit, the loop takes it off and
 // goes on with the resume (genLeft): with the next generator's frame, or
-// with the instruction again, which finishes from where it stopped
-// (vmState.redo). No nested run is made, so no Go stack is used per
+// with the instruction, which finishes from where it stopped without
+// another step. No nested run is made, so no Go stack is used per
 // resume and nothing of the loop's state is saved and restored. The
 // nesting PHP counts on the C stack is counted all the same.
 
@@ -761,7 +806,7 @@ type vmResume struct {
 	phase uint8
 	// init says the running resume is zend_generator_ensure_initialized's,
 	// after which the generator is at its first yield; done that the
-	// resume is over and the instruction runs again; byRef is the flag of
+	// resume is over and the instruction finishes; byRef is the flag of
 	// the iteration.
 	init, done, byRef bool
 	// native is the method of Generator a call resumes with, and via and
@@ -860,6 +905,11 @@ func (s *vmState) genAcquire(kind uint8, o *object, f *vmFrame) *vmResume {
 // genRelease ends record r, the top one, which holds nothing any more.
 func (s *vmState) genRelease(r *vmResume) {
 	gr := s.gens
+	if gr.resumes[len(gr.resumes)-1] != r {
+		// Records end innermost first; anything else is a broken
+		// invariant, which must not take another instruction's record.
+		panic("runtime: a resume record ended out of order")
+	}
 	gr.resumes[len(gr.resumes)-1] = nil
 	gr.resumes = gr.resumes[:len(gr.resumes)-1]
 	*r = vmResume{}
@@ -870,7 +920,7 @@ const (
 	// vmResumeAgain: another generator's frame of the resume is on the
 	// stack (genStartPending starts it).
 	vmResumeAgain = iota
-	// vmResumeDone: the resume is over; the instruction runs again.
+	// vmResumeDone: the resume is over; the instruction finishes.
 	vmResumeDone
 	// vmResumeFailed: the instruction fails with the error, and its
 	// record is gone, with what it held released.
@@ -898,25 +948,41 @@ func (s *vmState) genResumeIn(r *vmResume, init bool) error {
 		}
 		return nil
 	}
-	if err := s.genEnter(r); err != nil {
+	fetched, err := s.genEnter(r)
+	if err != nil {
 		return err
+	}
+	if fetched {
+		if init {
+			r.og.gen.atFirst = true
+		}
+		return nil
 	}
 	return errResumed
 }
 
 // genEnter puts the frame of the generator that resume r runs next on the
 // stack, at the instruction it goes on at, or with the exception or the
-// exit it is to start with pending (genStartPending).
-func (s *vmState) genEnter(r *vmResume) error {
+// exit it is to start with pending (genStartPending). It reports true when
+// the frame did not run because the array or iterator the generator yields
+// from gave the next element (genFetchDelegated).
+func (s *vmState) genEnter(r *vmResume) (bool, error) {
 	g, og := r.st.g, r.st.og
 	if err := s.genEnterCheck(); err != nil {
-		return err
+		return false, err
 	}
 	s.nesting++
 	r.throwing, s.throwing = s.throwing, nil
 	r.base = s.genPush(g, og)
 	gf := g.frame
 	gf.resumed = true
+	if fetched, err := s.genFetchDelegated(g); fetched || err != nil {
+		s.genPop(g, nil, r.base, false)
+		s.nesting--
+		s.throwing = r.throwing
+		return fetched, err
+	}
+	s.genResumeCalls(g, gf)
 	switch {
 	case g.throwIn != nil:
 		ex := g.throwIn
@@ -935,7 +1001,7 @@ func (s *vmState) genEnter(r *vmResume) error {
 	default:
 		gf.pc++
 	}
-	return nil
+	return false, nil
 }
 
 // genStartPending throws the exception, or makes the exit, that the frame
@@ -974,8 +1040,9 @@ func (s *vmState) genLeft(gf *vmFrame, out *completion) (int, error) {
 	s.nesting--
 	s.throwing = r.throwing
 	run, err := s.genResumeNext(&r.st, out)
+	fetched := false
 	if err == nil && run {
-		if err = s.genEnter(r); err == nil {
+		if fetched, err = s.genEnter(r); err == nil && !fetched {
 			return vmResumeAgain, nil
 		}
 	}
@@ -987,6 +1054,29 @@ func (s *vmState) genLeft(gf *vmFrame, out *completion) (int, error) {
 		r.og.gen.atFirst = true
 	}
 	return vmResumeDone, nil
+}
+
+// genLeftReturn, genLeftThrow and genLeftExit are genLeft for a frame
+// that returned v (owned), that exception ex (owned) left, or that an exit
+// with status code left. The completion lives in their frames, not in the
+// frames of the loop and the unwinding.
+//
+//go:noinline
+func (s *vmState) genLeftReturn(gf *vmFrame, v value) (int, error) {
+	c := completion{kind: endReturn, value: v, returnOwned: true}
+	return s.genLeft(gf, &c)
+}
+
+//go:noinline
+func (s *vmState) genLeftThrow(gf *vmFrame, ex *object) (int, error) {
+	c := completion{kind: endThrow, err: &vmThrown{object: ex}}
+	return s.genLeft(gf, &c)
+}
+
+//go:noinline
+func (s *vmState) genLeftExit(gf *vmFrame, code int) (int, error) {
+	c := completion{kind: endExit, code: code}
+	return s.genLeft(gf, &c)
 }
 
 // genLeaveStopped is pop for a resumed generator's frame when a stop (a
@@ -1007,17 +1097,17 @@ func (s *vmState) genLeaveStopped(release bool) error {
 	return nil
 }
 
-// genTakeDone is the record of the instruction of frame f that runs again
-// once its resume is over (vmState.redo).
-func (s *vmState) genTakeDone(f *vmFrame) (*vmResume, error) {
-	s.redo = false
+// genTakeDone is the record of the instruction of frame f, whose resume
+// is over and which the loop finishes (the resumeAct of loop); method says
+// the instruction is a CallPending.
+func (s *vmState) genTakeDone(f *vmFrame, method bool) (*vmResume, error) {
 	if gr := s.gens; gr != nil && len(gr.resumes) > 0 {
-		if r := gr.resumes[len(gr.resumes)-1]; r.done && r.caller == f {
+		if r := gr.resumes[len(gr.resumes)-1]; r.done && r.caller == f && (r.kind == vmResumeMethod) == method {
 			r.done = false
 			return r, nil
 		}
 	}
-	return nil, s.internal("an instruction ran again without its resume being over")
+	return nil, s.internal("an instruction finished without its resume being over")
 }
 
 // genResumeFailed ends record r, the top one, after the error err,
@@ -1286,7 +1376,12 @@ func (s *vmState) runGeneratorFinally(g *vmGenerator, target int) completion {
 	}
 	gf.pend = append(gf.pend[:0], vmPending{h: gf.fn.finallyAt[gf.pc], kind: pendClose})
 	gf.pc = target - 1
-	out := s.runGenerator(g, g)
+	out, _, err := s.runGenerator(g, g)
+	if err != nil {
+		// g's values were released first, so nothing was fetched: no
+		// error comes before the frame runs.
+		out = s.x.fail(endInternal, err)
+	}
 	if saved != nil {
 		switch next := s.thrownOf(out); {
 		case next != nil:
@@ -1457,8 +1552,8 @@ func generatorEdges(g *vmGenerator, cell func(value)) {
 // callGenerator runs the method of Generator the pending call names. The
 // call stays on the argument stack while the generator runs, so the
 // arguments show in a backtrace as those of the method's frame. A resume
-// the method makes runs in this loop (genResumeIn): the CallPending then
-// runs again when it is over and finishes the call (genCallResumed).
+// the method makes runs in this loop (genResumeIn), and the call finishes
+// when the resume is over (genCallResumed).
 func (s *vmState) callGenerator(rec *vmPendingCall, in *vmInstr) error {
 	f := s.frames[len(s.frames)-1]
 	o := rec.this
@@ -1530,11 +1625,11 @@ func (s *vmState) callGenerator(rec *vmPendingCall, in *vmInstr) error {
 	return s.genCall(f, rec, in, r)
 }
 
-// genCallResumed is the CallPending of a method of Generator that runs
-// again once its resume is over (vmState.redo).
+// genCallResumed finishes the CallPending of a method of Generator once
+// its resume is over.
 func (s *vmState) genCallResumed(in *vmInstr) error {
 	f := s.frames[len(s.frames)-1]
-	r, err := s.genTakeDone(f)
+	r, err := s.genTakeDone(f, true)
 	if err != nil {
 		return err
 	}
