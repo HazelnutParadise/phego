@@ -183,6 +183,34 @@ func TestVMGeneratorResumeWithoutLiveness(t *testing.T) {
 	}
 }
 
+// TestVMGeneratorThrowInWhileDestructorResumes throws into a generator
+// that yields from an Iterator: the Iterator goes first, and its
+// destructor throws into another generator, resumed in the destructor's
+// own run, before the first exception reaches its generator. Neither
+// exception may be lost. The output is PHP 8.5.12's (pinned arm64 image).
+func TestVMGeneratorThrowInWhileDestructorResumes(t *testing.T) {
+	src := `<?php
+class It implements Iterator {
+    function current(): mixed { return 1; } function key(): mixed { return 0; } function next(): void {}
+    function rewind(): void {} function valid(): bool { return true; }
+    function __destruct() { global $other; echo "~It\n"; echo "other: ", $other->throw(new Exception("into other")), "\n"; }
+}
+function other() { try { yield 1; } catch (Exception $e) { echo "other caught ", $e->getMessage(), "\n"; yield 2; } }
+function g() { try { yield from new It; } catch (Exception $e) { echo "g caught ", $e->getMessage(), "\n"; } yield 3; }
+$other = other();
+$other->current();
+$g = g();
+echo "g: ", $g->current(), "\n";
+echo "after throw: ", $g->throw(new Exception("into g")), "\n";
+echo "end\n";
+`
+	want := "g: 1\nafter throw: ~It\nother: other caught into other\n2\ng caught into g\n3\nend\n"
+	res := phpProgram(t, src).Run(vmConfig(t, 64))
+	if res.End != Completed || string(res.Output) != want {
+		t.Fatalf("%v %v %q, want %q", res.End, res.Err, res.Output, want)
+	}
+}
+
 // TestVMGeneratorResumeDeep resumes through long chains: each level's
 // foreach resumes the generator below it (11,000 levels, below the
 // 12,000 nested runs PHP's stack limit stands for), and a recursive yield

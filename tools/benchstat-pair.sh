@@ -20,6 +20,7 @@ for side in before after; do
   git archive "${!side}" | tar -x -C "$work/$side"
 done
 for file in "$@"; do
+  mkdir -p "$(dirname "$work/before/$file")"
   cp "$work/after/$file" "$work/before/$file"
 done
 for side in before after; do
