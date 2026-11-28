@@ -22,8 +22,6 @@ func (s *vmState) loop() {
 	// value of the Return that jumps to ret.
 	var rerr error
 	var rv value
-	// act is what genLeft said about the resume it went on with.
-	var act int
 	for {
 		f.pc = pc
 		s.steps++
@@ -418,7 +416,11 @@ func (s *vmState) loop() {
 			}
 			if err != nil {
 				if err == errResumed {
-					goto resumed
+					// The generator's frame is on the stack.
+					if !s.genStartPending() {
+						return
+					}
+					goto reload
 				}
 				rerr = err
 				goto raise
@@ -542,7 +544,11 @@ func (s *vmState) loop() {
 					break
 				}
 				if err == errResumed {
-					goto resumed
+					// The generator's frame is on the stack.
+					if !s.genStartPending() {
+						return
+					}
+					goto reload
 				}
 				rerr = err
 				goto raise
@@ -792,8 +798,10 @@ func (s *vmState) loop() {
 			if f.resumed {
 				// An instruction of this loop resumed it: go on with that
 				// resume.
-				act, rerr = s.genLeft(f, nil)
-				goto resumeAct
+				if !s.genYielded(f) {
+					return
+				}
+				goto reload
 			}
 			s.suspended, s.ended, s.end = true, true, completion{}
 			return
@@ -879,6 +887,9 @@ func (s *vmState) loop() {
 			return
 		}
 		rerr = nil
+	reload:
+		// Another frame is the top one: a handler's, or one a resume of a
+		// generator put on or took off the stack.
 		f = s.frames[len(s.frames)-1]
 		code, regs = f.code, f.regs
 		pc = f.pc
@@ -908,9 +919,12 @@ func (s *vmState) loop() {
 		}
 		if f.resumed {
 			// A generator an instruction of this loop resumed returned.
-			act, rerr = s.genLeftReturn(f, rv)
+			ok := s.genReturned(f, rv)
 			rv = value{}
-			goto resumeAct
+			if !ok {
+				return
+			}
+			goto reload
 		}
 		if len(s.frames) == s.floor {
 			s.ended = true
@@ -929,76 +943,6 @@ func (s *vmState) loop() {
 		f = s.frames[len(s.frames)-1]
 		code, regs = f.code, f.regs
 		pc = f.pc + 1
-		continue
-	resumeAct:
-		// genLeft went on with a resume after its generator's frame left.
-		if act == vmResumeFailed {
-			// The instruction that resumed it fails.
-			f = s.frames[len(s.frames)-1]
-			code, regs = f.code, f.regs
-			pc = f.pc
-			goto raise
-		}
-		rerr = nil
-		if act == vmResumeDone {
-			// The instruction that resumed the generator, an IterInit, an
-			// IterNext or a CallPending, finishes from where it stopped,
-			// without another step, and goes on as its case does.
-			f = s.frames[len(s.frames)-1]
-			code, regs = f.code, f.regs
-			pc = f.pc
-			in = &code[pc]
-			if in.op == bytecode.OpCallPending {
-				if err := s.genCallResumed(in); err != nil && err != errNoFrame {
-					if err == errResumed {
-						goto resumed
-					}
-					rerr = err
-					goto raise
-				}
-				if s.stopped() {
-					return
-				}
-				goto advance
-			}
-			{
-				more, err := s.iterResumed(f, in)
-				if err != nil {
-					if err == errResumed {
-						goto resumed
-					}
-					rerr = err
-					goto raise
-				}
-				if s.stopped() {
-					return
-				}
-				if more {
-					goto advance
-				}
-				if in.nkill != 0 {
-					if err := s.kill(f, in); err != nil {
-						rerr = err
-						goto raise
-					}
-				}
-				target := int(in.c)
-				if target <= pc && s.poll() {
-					return
-				}
-				pc = target
-				continue
-			}
-		}
-	resumed:
-		// A generator's frame is on the stack: the loop goes on there, or
-		// in the handler of the exception it starts with.
-		if !s.genStartPending() {
-			return
-		}
-		f = s.frames[len(s.frames)-1]
-		code, regs = f.code, f.regs
-		pc = f.pc
 	}
 }
 

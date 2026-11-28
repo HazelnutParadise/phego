@@ -634,7 +634,7 @@ func (s *vmState) genPop(g *vmGenerator, out *completion, base int, release bool
 		}
 		// The frames a nested run left above the generator's (a stop).
 		for len(s.frames) >= s.floor && len(s.frames) > 0 && s.frames[len(s.frames)-1] != gf {
-			if err := s.pop(release); err != nil && release {
+			if err := s.popLeaving(release); err != nil && release {
 				*out = s.genFold(*out, err)
 			}
 		}
@@ -995,6 +995,98 @@ func (s *vmState) genLeft(gf *vmFrame, out *completion) (int, error) {
 		r.og.gen.atFirst = true
 	}
 	return vmResumeDone, nil
+}
+
+// genYielded and genReturned go on with the top resume after generator
+// frame gf, the top frame, yielded (it is already off the stack) or
+// returned v (owned). They report, like raise, whether the loop goes on at
+// the top frame's pc. They keep the resume's work out of the loop, whose
+// dispatch the extra code would slow down.
+//
+//go:noinline
+func (s *vmState) genYielded(gf *vmFrame) bool {
+	act, err := s.genLeft(gf, nil)
+	return s.genAct(act, err)
+}
+
+//go:noinline
+func (s *vmState) genReturned(gf *vmFrame, v value) bool {
+	act, err := s.genLeftReturn(gf, v)
+	return s.genAct(act, err)
+}
+
+// genAct does what genLeft said: the instruction fails, another frame of
+// the resume starts, or the instruction finishes (genFinish).
+func (s *vmState) genAct(act int, err error) bool {
+	switch act {
+	case vmResumeFailed:
+		return s.raise(err)
+	case vmResumeAgain:
+		return s.genStartPending()
+	}
+	return s.genFinish()
+}
+
+// genFinish finishes the instruction of the top frame, an IterInit, an
+// IterNext or a CallPending whose resume is over, from where it stopped and
+// without another step, as its case in the loop goes on: it reports, like
+// raise, whether the loop goes on at the top frame's pc.
+func (s *vmState) genFinish() bool {
+	f := s.frames[len(s.frames)-1]
+	pc := f.pc
+	in := &f.code[pc]
+	if in.op == bytecode.OpCallPending {
+		if err := s.genCallResumed(in); err != nil && err != errNoFrame {
+			if err == errResumed {
+				return s.genStartPending()
+			}
+			return s.raise(err)
+		}
+		if s.stopped() {
+			return false
+		}
+		return s.genAdvance(f, in, pc+1)
+	}
+	more, err := s.iterResumed(f, in)
+	if err != nil {
+		if err == errResumed {
+			return s.genStartPending()
+		}
+		return s.raise(err)
+	}
+	if s.stopped() {
+		return false
+	}
+	if more {
+		return s.genAdvance(f, in, pc+1)
+	}
+	return s.genAdvance(f, in, int(in.c))
+}
+
+// genAdvance is the end of an instruction of frame f the loop finished for
+// a resume: what it read and no later code reads is released, and the
+// frame goes on at next, after a cancellation poll on a back-edge.
+func (s *vmState) genAdvance(f *vmFrame, in *vmInstr, next int) bool {
+	if in.nkill != 0 {
+		if err := s.kill(f, in); err != nil {
+			return s.raise(err)
+		}
+	}
+	if next <= f.pc && s.poll() {
+		return false
+	}
+	f.pc = next
+	return true
+}
+
+// popLeaving is pop for the callers that can find a generator's frame an
+// instruction resumed on top when a stop leaves the loop: the unwinding at
+// the end of the run, a nested run's cleanup and genPop.
+func (s *vmState) popLeaving(release bool) error {
+	if s.frames[len(s.frames)-1].resumed {
+		return s.genLeaveStopped(release)
+	}
+	return s.pop(release)
 }
 
 // genLeftReturn, genLeftThrow and genLeftExit are genLeft for a frame

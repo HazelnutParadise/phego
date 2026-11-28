@@ -665,11 +665,6 @@ func (s *vmState) releaseWindow(f *vmFrame) {
 // fatal errors and host stops keep them for request teardown.
 func (s *vmState) pop(release bool) error {
 	f := s.frames[len(s.frames)-1]
-	if f.resumed {
-		// A generator's frame that this loop resumed, left by a stop (a
-		// fatal error, a limit, the host): its resume ends with it.
-		return s.genLeaveStopped(release)
-	}
 	var first error
 	keep := func(err error) { first = s.keepError(first, err) }
 	// The calls the frame started and the temporaries go first, while the
@@ -772,7 +767,7 @@ func (s *vmState) unwind() {
 		s.keepGlobals()
 	}
 	for len(s.frames) > 0 {
-		if err := s.pop(release); err != nil && release {
+		if err := s.popLeaving(release); err != nil && release {
 			release = false
 			s.stop(err)
 		}
