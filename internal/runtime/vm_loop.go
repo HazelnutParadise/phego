@@ -415,7 +415,7 @@ func (s *vmState) loop() {
 				more, err = s.iterNext(f, in)
 			}
 			if err != nil {
-				if err == errResumed {
+				if isResumed(err) {
 					// The generator's frame is on the stack.
 					if !s.genStartPending() {
 						return
@@ -543,7 +543,7 @@ func (s *vmState) loop() {
 				if err == errNoFrame {
 					break
 				}
-				if err == errResumed {
+				if isResumed(err) {
 					// The generator's frame is on the stack.
 					if !s.genStartPending() {
 						return

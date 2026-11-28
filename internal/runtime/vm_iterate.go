@@ -294,7 +294,7 @@ func (s *vmState) iterInitTraversable(f *vmFrame, in *vmInstr, o *object, byRef 
 		if genNeedsInit(it.object.gen) {
 			r.phase = 1
 			if err := s.genResumeIn(r, true); err != nil {
-				if err == errResumed {
+				if isResumed(err) {
 					return false, err
 				}
 				return false, s.genResumeFailed(r, err)
@@ -366,7 +366,7 @@ func (s *vmState) iterNextGenerator(f *vmFrame, in *vmInstr, r *vmResume) (bool,
 		err = s.genResumeIn(r, false)
 	}
 	if err != nil {
-		if err == errResumed {
+		if isResumed(err) {
 			return false, err
 		}
 		return false, s.genResumeFailed(r, err)
