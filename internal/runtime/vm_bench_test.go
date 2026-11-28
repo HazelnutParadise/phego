@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/HazelnutParadise/phego/internal/bytecode"
@@ -238,6 +240,62 @@ func BenchmarkVMLocals(b *testing.B) {
 				cfg.Request = req[i]
 				p.Run(cfg)
 			}
+		})
+	}
+}
+
+// vmGenBenchElements is the number of elements each program of
+// BenchmarkVMGenerators walks (testdata/vmbench).
+const vmGenBenchElements = 2000
+
+// BenchmarkVMGenerators measures resuming generators from the instruction
+// loop (W-17 stage 8B: REQ-001, REQ-016, REQ-025, REQ-026): foreach over a
+// generator, foreach over a generator that yields from another and a send
+// loop, with the same walk over an array and an empty program for
+// comparison. tools/php-vmbench.php times the same files with PHP; ns/elem
+// is ns/op divided by the number of elements, Run's own cost included.
+func BenchmarkVMGenerators(b *testing.B) {
+	for _, w := range []struct {
+		name, file string
+		elems      int
+	}{
+		{"foreach", "gen_foreach.php", vmGenBenchElements},
+		{"yieldfrom", "gen_yield_from.php", vmGenBenchElements},
+		{"send", "gen_send.php", vmGenBenchElements},
+		{"array", "array_foreach.php", vmGenBenchElements},
+		{"empty", "empty.php", 1},
+	} {
+		src, err := os.ReadFile(filepath.Join("testdata", "vmbench", w.file))
+		if err != nil {
+			b.Fatal(err)
+		}
+		p := phpProgram(b, string(src))
+		b.Run(w.name, func(b *testing.B) {
+			cfg := vmConfig(b, 64)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			cfg.Context = ctx
+			res := p.Run(cfg)
+			want := any(int64(0))
+			if w.elems > 1 {
+				want = int64(w.elems * (w.elems - 1) / 2)
+			}
+			if res.End != Completed || res.Return != want {
+				b.Fatalf("%v %v: returned %v, want %v", res.End, res.Err, res.Return, want)
+			}
+			req := make([]*Request, b.N)
+			for i := range req {
+				req[i] = readyRequest(b)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				cfg.Request = req[i]
+				p.Run(cfg)
+			}
+			b.StopTimer()
+			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64(w.elems), "ns/elem")
+			b.ReportMetric(float64(res.Steps), "steps/op")
 		})
 	}
 }
