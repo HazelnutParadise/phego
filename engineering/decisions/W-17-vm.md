@@ -589,6 +589,12 @@ Codex 的審查用量在 PR 開出時已用完，依規則改由另一位獨立�
 
 另外，三個 profile 對照時找到 32 位元的自動遞增 key 在 PHP_INT_MAX 之後沒有回繞，一起修掉。
 
+#### 第二次審查
+
+第二位審查者檢查上面的修正，跑了 18 個探測（含 386 映像上的 key 回繞）。找到一個 P2：generator 停在巢狀的位置引數呼叫裡（`f(new D(1), f(new D(2), yield 1))`）時被丟棄，引數照暫存器的編號釋放，外層呼叫的先放；PHP 先放內層。`throw()` 與 finally 的路徑原本就對，因為它們走展開的釋放順序。現在關閉 generator 時，先釋放區域變數、`$this` 與多出來的引數，再把 frame 和它的呼叫放回堆疊，用同一套展開順序釋放。修正前的輸出在 [stage8/review2-before-fix](../implementation/evidence/W-17-vm/stage8/review2-before-fix)，回歸 fixture 是 `generator_*_nested_call_args` 與 `generator_destroy_mixed_call_args`。審查者列為待查的一項也一起補上：驗證器拒絕在建立 generator 之前就 return 的 generator 函式。
+
+修正後三個 profile 各有 1,183 個程式，每個 profile 3,549 個對照全部相同。
+
 
 
 `TestW17PHP8512Programs` 把 `tests/vm/w17/cases` 的 90 個程式交給 Phego 執行，和固定映像中 PHP 8.5.12 的輸出、錯誤文字與退出碼逐位元組比對。每個程式跑三種錯誤模式（只顯示、只記錄、兩者都開），三個 profile 各 270 項。
