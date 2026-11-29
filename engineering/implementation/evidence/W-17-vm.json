@@ -1,5 +1,5 @@
 {
-  "scope": "W-17 stages 1 to 8B: Engine.Run executes a growing subset of PHP 8.5.12 end to end through the HIR-to-bytecode compiler and the VM, compared byte for byte with the pinned images; local and CI evidence, not product acceptance.",
+  "scope": "W-17 stages 1 to 9: Engine.Run executes a growing subset of PHP 8.5.12 end to end through the HIR-to-bytecode compiler and the VM, compared byte for byte with the pinned images; local and CI evidence, not product acceptance.",
   "requirements": [
     "REQ-001",
     "REQ-005",
@@ -16,10 +16,10 @@
     "T-031",
     "T-032"
   ],
-  "source_base": "b1372a1",
-  "captured_at": "2026-11-29T05:13:21.500049+00:00",
+  "source_base": "3d63409",
+  "captured_at": "2026-11-29T16:21:51.125822+00:00",
   "source_sha256": {
-    ".github/workflows/benchstat.yml": "04fffacd6f7b254f02088fde5f1cfb67a80109799b2554a2cd9764b3ec4d5dbb",
+    ".github/workflows/benchstat.yml": "9159658329caabc8ce863e121d25edfc1abc46d623d9037d77c818f1b606ff2b",
     ".github/workflows/semantics-vm.yml": "b710ebbe8efcacd3f0e05e370058ed53eaed33e02e11c926bde27371cc3160e0",
     ".github/workflows/vm-layout.yml": "604faee5d40ee8fe0ea822548c01828f8db92acc0e960f1f3fe2139267117dd9",
     "diag/codes/codes.go": "2c5b25b605bf3cb20d1178797fb3c8a8e88a4ee416bc22a0321f4367448a502c",
@@ -86,15 +86,17 @@
     "internal/runtime/execution_destruct.go": "fcc557cf7f8db21dbcde4050f4c55c0c4fd9eba5d0839c9485bbc315d9d7fe7f",
     "internal/runtime/execution_output.go": "2a8eab7fe3d2e7ba36ef31a747a8ec7c8c537145c18b34900a3a3baaf8b9a572",
     "internal/runtime/gen/throwables.php": "1d2140938038dd40e82b043b499ed469fc96ac3a0eb094ed2e2c41a10b98ec46",
-    "internal/runtime/heap.go": "fe3aa459390727dd1ea0fb4b1a78bc99bdc7b92acce11c02832ab4df4cc03283",
+    "internal/runtime/heap.go": "cb8448ba251cf2c9fc5006cd772997baf4d500dc9b71cd371ad42f004bdd94eb",
     "internal/runtime/object_compare.go": "dd12dcd78f0bef5f12de7094c2e31f921fab669aa47eb65965afbe7e6a3f8ee3",
     "internal/runtime/object_lazy.go": "bcc091b47ddb33806155e47904bf891c9a2bedfd79c05d4864319fafeec9b9ec",
     "internal/runtime/object_methods.go": "5bd8eeb4230934a09abc8ca01ea5b95efc71d70e621afc57a6c9c3e1cdc12b5d",
     "internal/runtime/object_model.go": "a246a6d2dcd5abc72ba2f696fbbc6a6274598ea6413c200f3d177eff5bed300d",
+    "internal/runtime/object_ownership.go": "9089f624c900cd7a5758636b4a5d0152bba4f87e068bbbe909791efb399ec94f",
     "internal/runtime/object_properties.go": "291d957ce4a383c8ee108caf8fae856f02bd849679b37ce0a3a9c0b898022d2a",
     "internal/runtime/object_stage7a_test.go": "5147154353e3c8654fd825b7b054aa5e5dcd90ed77af198eef01ffbe952efc4a",
     "internal/runtime/object_statics.go": "15a5f80fffc05561d619639568a889f8187510eee3551500a79912170eafb044",
     "internal/runtime/ops_php8512.go": "560efd9d84bbda49f718c85ef025cfaf4b26767f51c5d1cd2d8713c2d0f32d05",
+    "internal/runtime/own_fast_test.go": "589dbdc219bfc69801dedcb5f3ba990b97e3fa33418b64083e7f2931bd374992",
     "internal/runtime/snapshot.go": "a16dc53e91b31854585873c9bac0c37e94965aa6b6a121a7df0e3e0069ec48fc",
     "internal/runtime/testdata/vm-oracle/generate.py": "374ddafbf4e0beb5249014cdd83b438ef760e8f694482cb7d543bc5efd6cfe7d",
     "internal/runtime/testdata/vm-stage8b-noliveness.golden": "c332a2fa775155013d2e771938bcfb06901aa215408a0ddf0f0f5c6266cb839e",
@@ -104,31 +106,43 @@
     "internal/runtime/testdata/vmbench/gen_foreach.php": "f50f2578613092496ce7f8f2c9d31c53871ae803c3a7aa3e3e34a3e36bb87681",
     "internal/runtime/testdata/vmbench/gen_send.php": "35eab7977eb3e0de539d984e8ee8fa34cd6db6ff5c0aebf429e176f6fc181e39",
     "internal/runtime/testdata/vmbench/gen_yield_from.php": "71d660e70cc627e3ea0d8da8be49e5564189c488311b43be43a792ee907d67e5",
+    "internal/runtime/testdata/vmbench/w_arith.php": "578cc44676c7e185d2990f8faeb5e322620119246a94d471d5cd5067bbb77855",
+    "internal/runtime/testdata/vmbench/w_array_assoc.php": "0423158b16d56aac07e41a98cf38f5e7150be53f62ccce9834e94067f37dcdbf",
+    "internal/runtime/testdata/vmbench/w_array_rw.php": "f9cb4864d78b5a85b89a77cb5dd5a08e48bb2a74996f8c7058dfeb6b8d408b49",
+    "internal/runtime/testdata/vmbench/w_call.php": "5144b8dcffad75e34c05da553dc5f47db09b88695547a3c00f1210b7a0ff8618",
+    "internal/runtime/testdata/vmbench/w_closure.php": "767fd5c976dada9c285398a83920a085bc0c0ccd25027921be303b9d3e0e0635",
+    "internal/runtime/testdata/vmbench/w_concat.php": "c975e9e49318ff60782c73c5797db1c43de33a0cec512493367720a04e14b31d",
+    "internal/runtime/testdata/vmbench/w_float.php": "f1bbb0db1f278547ba7fc255adb5e5403e466ad888af437390bc1ca5f5813bac",
+    "internal/runtime/testdata/vmbench/w_method.php": "1d450c260a155cda4c71ca75c9f19ebde4229b06686c3d2969d82da451794aa1",
+    "internal/runtime/testdata/vmbench/w_recursion.php": "c211f2518bbaa14dad2d1a0559ece08f879cc1549389a479deaaf2cf9f2ee5e3",
+    "internal/runtime/testdata/vmbench/workloads.json": "eedec2c0f151c571708fb94158835d545a9159c48e6bb8c3399849ec80f0818e",
     "internal/runtime/throwables_gen.go": "1f5212561a90ac60ab74909cf501abc066b8d61629fe0a5694e4bde4ac0ec78a",
     "internal/runtime/value.go": "073c9e3f1818f828fa815fec566f72a7dc1f8564d1f51dcd9ff7a5cd7f5b9069",
     "internal/runtime/vm.go": "6dd94e5659656ea65231109c538a6d1aefec8bf8ae913f725c13847e5f21b20c",
     "internal/runtime/vm_arrayops_test.go": "24750283700f3a25004a1212ac5ff1d08dca05ba57405d86cc74bd1a0df936a3",
     "internal/runtime/vm_asm_test.go": "bf67e8896244c3f4086180d50cbc24bc864b2b32089fe17922c0e4897590f6ba",
-    "internal/runtime/vm_bench_test.go": "f3388286cbd25500be76fb4bc98a3e8c855cc0ee021c4aba82152bf0cba04669",
+    "internal/runtime/vm_bench_test.go": "ceedf8260518ebc3bc153d7990bb3f6e60e0ba77d5fda63e57a65a0a99a10419",
     "internal/runtime/vm_class.go": "13f631e4892b5de9a88dda2fe103a545cbc41d1f9e57f95cd48ecc0f5ea64ca7",
     "internal/runtime/vm_closure.go": "8356140797505404dfc4dc0e81d775ee4c9b18c4745a55a9d66500cc24e50839",
     "internal/runtime/vm_closure_test.go": "8d423d5f55ed12ef88af5a80f5493f84044c242b6da4f1117ea041ff03ed4653",
     "internal/runtime/vm_concurrency_test.go": "930330e394bd63af91d1086a7b806520ddae96eea61c560b4630037f7457b86b",
     "internal/runtime/vm_consts.go": "435c0d471f240e0757fa039ce825e0299c8e609a2bf938a9be49e17860f844d9",
     "internal/runtime/vm_exception.go": "db823652cfeb3984d3515a800bde875fa93cffbbdd17ee5ad0dd65d405c4487e",
-    "internal/runtime/vm_exec.go": "60111457f7b8ececdfe0e50d844b2c65f65e06e3928b08b73b48a4b5d2574a3c",
+    "internal/runtime/vm_exec.go": "5e94379410758e36c4e6737d603f81c9d02598a83b38067886514e6e22db73c6",
     "internal/runtime/vm_fuzz_test.go": "8da58ada19e46ab3ac9eff4673dc77e0ad60aeed70093e0157a2a3a2bdb34260",
     "internal/runtime/vm_generator.go": "8676ac0167bdc8234b8c5d06a5fddb8d9949821c474ebc2279560359120c0c5e",
     "internal/runtime/vm_invoke.go": "6c873b84d72b9269f4f743c5c4469f4e2a7dc1c728fd5c1fdf0ccf743e8a07f7",
     "internal/runtime/vm_iterate.go": "eb02f46c342986efcc42beccf6a8ca04239ab4064d10bf6b5ea57ee239c205ea",
     "internal/runtime/vm_link.go": "9a34670046841f478571b71432d6577cbb9c5162acb403c3b62b3092ebb193c4",
     "internal/runtime/vm_list_test.go": "3ac524cd61b52b82949516118c298bf6aea0b1943a832357f71272fd97757471",
-    "internal/runtime/vm_loop.go": "11ee923bd4eef2be502c3bbc602fc1d7dde77f8cd86f144ad52fdc6c1d1dc8c1",
+    "internal/runtime/vm_loop.go": "f726a0678621c3bd6c1e7d58bc59e30055bb8680b98a10e6f5e8b0a96a0ae9fd",
     "internal/runtime/vm_object.go": "b235a2d871946112adc3143a3eb34fca2efcdcaa378c1658752c8475df003a70",
     "internal/runtime/vm_ops.go": "03aca3323da48e6136192cd00f1058ff6f9ba482d8a74975d2eb7a4cf92e0cdd",
     "internal/runtime/vm_oracle_test.go": "bf87fcd3e997a902e31e57c00dafc71599d1cdd7bf4b1f3c15b3fc70cc05b3a6",
-    "internal/runtime/vm_program.go": "6537bd9448b0015b8ce74540126ba67bba8fb4704796dcf5d1725714fbab4c5b",
-    "internal/runtime/vm_ranges.go": "6634a1231b60455e28ff791e3bef046a6884f18d3031fa72d1828cf36e6db48d",
+    "internal/runtime/vm_program.go": "e21501f15c6d328214db7df69ed06b148fcc722b612fcd87a8d98ea78f95e7e4",
+    "internal/runtime/vm_quick.go": "0bc6eaf53999fd1ea911e3c70d4afa7f667110a363c95ede9053b644de5e5319",
+    "internal/runtime/vm_quick_test.go": "c58659e3aca6d96ffac137b60643682e7e31062bd64d710ff79c51c3cf62ff34",
+    "internal/runtime/vm_ranges.go": "f0d0f1e42644ef7e5e77f3af01164727365d1cf218818ca66cd6e13c04c18b50",
     "internal/runtime/vm_reference_test.go": "65e29d49d14699c43a7a5a511fc229300c74eb455cf55d41c5e117e582e98576",
     "internal/runtime/vm_refs.go": "ea8fdf9ba278ea7a83d8dc2e21534b23a9dca624b774cc872cc9eadcd060cea4",
     "internal/runtime/vm_refs_test.go": "c2479923412d0269f38072ec0859238383ef1fa7e2f8347ad60a3695e77c6c31",
@@ -144,11 +158,12 @@
     "internal/runtime/vm_stage6_test.go": "5934c51306242636935ec2b0990e2ddd19b3b3ad7511b49b24e0f57b3a738a45",
     "internal/runtime/vm_stage7c_test.go": "417a3a134cab0d7de09a36e8ca18c9d03076e85e5dc8a54751919db5f28d9bf0",
     "internal/runtime/vm_stage8_bench_test.go": "fae3c7c9a99cc02686c3e1bed70c89d03b97ca2a3ef6c2d96a3121576a656379",
-    "internal/runtime/vm_stage8_test.go": "d76f090115a0722bba192768fa7b1867f84b49c58e85b69f1e628806f484048a",
+    "internal/runtime/vm_stage8_test.go": "e29a1f79c2279636279ab2e29d077d3855242f86380158b731c487d44e93e48f",
     "internal/runtime/vm_stage8b_test.go": "f1af5e82ee5690a7ae52dcd66a3a8a2dc623a89c8fd32e4acd39309330b3b4b1",
     "internal/runtime/vm_trace.go": "8050019555c77faf8eea053a282d16bc0cce0658cbcd7ca93c6b38247eae4f03",
     "internal/runtime/vm_unwind.go": "acf41dd9f77e72dbef5d003447840eb6bc421d1c95c1c51922a540311396ff16",
     "internal/runtime/vm_wiring_test.go": "227a6cbc5d56dee4db798b30d71ed783571c8fe4b85da016f35bd0f6ca0b3949",
+    "internal/runtime/vm_workloads_bench_test.go": "67f72ae5bf529e9b33c066c81d079145726de2c9a671973c166450953d5499ef",
     "internal/runtime/w17_codex_review_test.go": "a68950667445fc01534927fa0ca1b5093eba7a60d57359dd814dcac969a56482",
     "internal/runtime/w17_hardening_test.go": "bd7515420f57f5b0ba5890cc845fa390b7ffc2fa9869c420840db54a16f4d6b9",
     "internal/vm/builtins.go": "79dfbab120aa88a35b1590997d4bee61109c553337b4bc4b83785cb7fc31664e",
@@ -187,10 +202,12 @@
     "tests/vm/w17/README.md": "419bafd23cdb5cee3cfab607930e6b0466f45b0c3130e0d9ec8d3d4529123b33",
     "tests/vm/w17/reference.php": "d75ab4338150c418cddecafdea28dbdb64f847db435306dedd4bb81aae0c6d76",
     "tests/vm/w17/reference.py": "899bad24246824ddf0b1a508747c45dd4d1a293d410f5a47ea43aefbc0c958bb",
-    "tools/benchstat-pair.sh": "adeae79baf5a656b96437d10fc4752da6b723d442027a3ca9c1b6e09afa96e54",
+    "tools/benchstat-pair.sh": "dd82eb600b26a6536301ffc6f39255d750d3b38b134ca99aa775906fc8c7d5e0",
     "tools/benchstat-variants.sh": "50bd5ab6f4b27172c142928731636342cc91ebb977600b3a445bfdd233e6a214",
-    "tools/php-vmbench.php": "20043a78a636d11d2d10671438b61291d4ef358d652e4a84bd4b62e03f725401",
+    "tools/php-vmbench.php": "573304eea07706fc0a77796b93a7fb54921ad59f97534f6d97c201ca60aa37e4",
     "tools/test_w17_reference.py": "bb93a25c9b2cdbc522fc1b6940fb7f76d8ac707f1f5cf49582e48c0fee4d83e2",
+    "tools/vmbench-vs-php.sh": "b486a0a79d797d007dee466ff4366f9a721d19eaff269b103e40879698fbee7f",
+    "tools/vmbench_table.py": "c0017917e79882c6f6460d62629b936f4c67703286ee05fd6d22823392148e03",
     "w17_codex_review_test.go": "149d727c033497a557d3aff1456bcec8d9dac11f3a38001841adec05087c9797",
     "w17_differential_test.go": "290bf747798c70754d8f4263c0a6c1d716d0cad4553ad8bd2b88cd224b688a3d",
     "w17_hardening_test.go": "3362dc10e3ce54522b4bd826d95605481d4f350cdd4f9db5127397085a6f91bc",
@@ -207,10 +224,10 @@
   "environment": {
     "local": "go1.26.5 darwin/arm64",
     "reference_images": "php@sha256:add6a138b6bd07edd645088917c081579f6e0d52d3c4361aff9d9309e6ebf9d9 (linux/arm64), php@sha256:35fd7ee3ab5af1ed1f23f6bb01a3464c10ad0bb813a020b29b770115b852d06f (linux/amd64), i386/php@sha256:07e835693e041c2a79cd7a3a7a0fda4b2a8d65c6f93bd89bb8dad5c616f28049 (linux/386); php -n, --network none",
-    "ci": "GitHub-hosted ubuntu-24.04 and ubuntu-24.04-arm runners for the VM layout benchstat (commit 5545d4f); ubuntu-24.04 for the stage 7C benchstat (Runtime layout benchmarks workflow, run 46030481157 on commit 97c8c50, and run 44982448227 on commit cf1f1cf before the performance fix); ubuntu-24.04 for the stage 8 benchstat (Runtime layout benchmarks workflow, run 46131128471 on commit c9c0c7b); ubuntu-24.04 and ubuntu-24.04-arm for the stage 8B benchstat (Runtime layout benchmarks workflow: runs 46161631537 on f141267, 46164015595 on cae9659, 46165734808 on 12298cd, 46170713314 on 6166569, 46172354351 and 46172361615 on a4d1f25, 46173967460 and 46173976604 on 9768709, 46217550738 and 46217556279 on the final 2d6187d)"
+    "ci": "GitHub-hosted ubuntu-24.04 and ubuntu-24.04-arm runners for the VM layout benchstat (commit 5545d4f); ubuntu-24.04 for the stage 7C benchstat (Runtime layout benchmarks workflow, run 46030481157 on commit 97c8c50, and run 44982448227 on commit cf1f1cf before the performance fix); ubuntu-24.04 for the stage 8 benchstat (Runtime layout benchmarks workflow, run 46131128471 on commit c9c0c7b); ubuntu-24.04 and ubuntu-24.04-arm for the stage 8B benchstat (Runtime layout benchmarks workflow: runs 46161631537 on f141267, 46164015595 on cae9659, 46165734808 on 12298cd, 46170713314 on 6166569, 46172354351 and 46172361615 on a4d1f25, 46173967460 and 46173976604 on 9768709, 46217550738 and 46217556279 on the final 2d6187d); ubuntu-24.04 and ubuntu-24.04-arm for the stage 9 benchstat (Runtime layout benchmarks workflow: run 46275202752 on 9df66e8 for the baseline, runs 46276851433, 46276860396, 46276870572 and 46276880092 for the four changes one by one, run 46279112539 on 2fdfa4c for the final tables)"
   },
   "decisions": [
-    "See engineering/decisions/W-17-vm.md: package split, staged delivery, bytecode 1.1 to 1.4, layout choices measured with benchstat, WithINI, limits behaviour, references (stage 3), destructuring (stage 4), constants, match, empty() and @ with bytecode 1.5 and the shared predefined-constant table (stage 5), global and static variables, variadic parameters, argument unpacking and named arguments with bytecode 1.6 and the function parameter table (stage 6), classes and objects wired to the W-13 runtime with bytecode 1.7 and the class table (stage 7A), closures, arrow functions, first-class callables and the methods of Closure with bytecode 1.8, closure functions and their capture lists (stage 7B), and the fixes made after each independent review. Stage 7C: try, catch, finally and throw over the exception table of bytecode 1.0, bytecode 1.9 (registers kept across handlers and through finally blocks, no new instruction), the built-in classes that implement Throwable generated from the pinned image, exception objects made of the runtime's Go errors when they are thrown, and the fixes made after the independent review, and the unwind table, the value-carrying Leave, generators and the iteration of Traversable objects with bytecode 1.10 (stage 8), and the resume of generators in the instruction loop without a nested run, with bytecode 1.10 unchanged (stage 8B)."
+    "See engineering/decisions/W-17-vm.md: package split, staged delivery, bytecode 1.1 to 1.4, layout choices measured with benchstat, WithINI, limits behaviour, references (stage 3), destructuring (stage 4), constants, match, empty() and @ with bytecode 1.5 and the shared predefined-constant table (stage 5), global and static variables, variadic parameters, argument unpacking and named arguments with bytecode 1.6 and the function parameter table (stage 6), classes and objects wired to the W-13 runtime with bytecode 1.7 and the class table (stage 7A), closures, arrow functions, first-class callables and the methods of Closure with bytecode 1.8, closure functions and their capture lists (stage 7B), and the fixes made after each independent review. Stage 7C: try, catch, finally and throw over the exception table of bytecode 1.0, bytecode 1.9 (registers kept across handlers and through finally blocks, no new instruction), the built-in classes that implement Throwable generated from the pinned image, exception objects made of the runtime's Go errors when they are thrown, and the fixes made after the independent review, and the unwind table, the value-carrying Leave, generators and the iteration of Traversable objects with bytecode 1.10 (stage 8), and the resume of generators in the instruction loop without a nested run, with bytecode 1.10 unchanged (stage 8B), and the interpreter-core performance work of stage 9: the workload set and its comparison with PHP, sequences run as one dispatch, the constant-time ownership test, the remembered cycle roots and the shorter frame pop, with bytecode 1.10 unchanged (stage 9)."
   ],
   "local_status": "pass",
   "product_test_status": "not_run",
@@ -370,19 +387,64 @@
       "exit_code": 0,
       "log": "W-17-vm/stage8b/review2/sweep-sha256.txt",
       "result": "one reviewer given the requirement and the code only (agy Opus quota exhausted, Codex without an eligible model, so the built-in Opus in a fresh context): 32 new probes plus the 45 of the first review give byte-identical output, end, exit and step counts on ed595e2 and 2d6187d; step-limit and cancellation sweeps identical (7,188, 9,490 and 978 lines); 20,000-level yield from and 8,000-level foreach recursion under a 2 MB Go stack; no regression; two zero-cost suggestions adopted (the no-delegate shortcut moved into genResumeNext, one predicate genYieldedOwn); three differences from PHP that main already has added to the known gaps"
+    },
+    {
+      "command": "Runtime layout benchmarks workflow, job workloads-vs-php (tools/vmbench-vs-php.sh, 10 alternating rounds) on 9df66e8, the runtime of main 3d63409",
+      "exit_code": 0,
+      "log": "W-17-vm/benchstat/stage9/baseline-9df66e8/workloads-vs-php-amd64.table.md",
+      "result": "Phego is 11.2 to 42.2 times PHP 8.5.12 (php -n) per element on amd64 and 13.5 to 50.6 times on arm64"
+    },
+    {
+      "command": "job stage9-pair (tools/benchstat-pair.sh, 10 alternating rounds, amd64 and arm64): 3d63409 against 1dde03e, the quickened sequences",
+      "exit_code": 0,
+      "log": "W-17-vm/benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-amd64.benchstat.txt",
+      "result": "arith -67.7% and -77.0%; the other workloads -7.9% to -32.5%; the hand-assembled fib of VMDispatch +6.0% and +2.3%"
+    },
+    {
+      "command": "job stage9-pair: 1dde03e against ef6ad85, the constant-time ownership test",
+      "exit_code": 0,
+      "log": "W-17-vm/benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-amd64.benchstat.txt",
+      "result": "array_rw -28.4% and -30.2%, array_foreach -24.3% and -27.3%, array_assoc -19.1% and -19.7%, method -14.3% and -14.2%"
+    },
+    {
+      "command": "job stage9-pair: ef6ad85 against fd735be, the remembered cycle roots",
+      "exit_code": 0,
+      "log": "W-17-vm/benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-amd64.benchstat.txt",
+      "result": "method -10.4% and -15.1%, closure -6.1% and -7.3%, array_rw -2.4% and -3.0%; the rest within 3%"
+    },
+    {
+      "command": "job stage9-pair: fd735be against 9f127ce, the shorter frame pop",
+      "exit_code": 0,
+      "log": "W-17-vm/benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-amd64.benchstat.txt",
+      "result": "recursion -17.5% and -18.4%, call -13.5% and -13.3%, closure -7.9% and -8.4%, method -4.9% and -5.4%"
+    },
+    {
+      "command": "jobs workloads-vs-php and stage9-pair on 2fdfa4c (3d63409 against 2fdfa4c), PHP also timed with OPcache and the tracing JIT",
+      "exit_code": 0,
+      "log": "W-17-vm/benchstat/stage9/final-2fdfa4c/workloads-vs-php-amd64.table.md",
+      "result": "Phego is 5.8 to 27.3 times PHP (php -n) on amd64 and 6.2 to 36.8 times on arm64; every workload is 12.6% to 76.9% faster than main; the 3 times milestone is not reached on any workload"
+    },
+    {
+      "command": "independent review of 3d63409...5dd50e4",
+      "exit_code": 0,
+      "log": "W-17-vm/benchstat/stage9/README.md",
+      "result": "one reviewer given the requirement and the code only (agy Opus third-party quota exhausted, Codex without an eligible model, so the built-in Opus in a fresh context): 12 PHP probes and 13 reduced workloads identical with and without quickening under every step limit on 64 and 32 bits; no behaviour change and no dropped check; one P2 (the fused benchmark candidate was not dispatched) and two P3 fixed in 289260b with tests; four points on the measurement method addressed in 2fdfa4c"
     }
   ],
   "limits": [
     "Local run on darwin/arm64 (stage 8B); the 386, amd64 and arm64 references are replayed on the host architecture, and the references themselves were recorded in the pinned images under emulation where needed.",
     "The red runs recorded by the fixing engineers before the stage 2 session restart were not preserved as logs.",
-    "T-029 to T-032 stay not_run: stages 1 to 8B cover a subset of PHP.",
+    "T-029 to T-032 stay not_run: stages 1 to 9 cover a subset of PHP.",
     "The stage 7C reviews ran their probes on the arm64 image and samples on 386, none on amd64; the fixtures, including the regression fixtures of the reviews, are compared on arm64, amd64 and 386.",
     "The stage 7B benchmarks are local runs on a busy development machine; the stage 7C numbers come from the benchstat workflow on a hosted amd64 runner only, and the try-cost table compares workloads within one binary, not two commits.",
     "The stage 7C fixtures were written by three workers and checked against the pinned arm64 image; they call no built-in function, so nothing that needs one (set_exception_handler, debug_backtrace, error handlers) is covered.",
     "The stage 8 review ran its probes on the arm64 image only; the fixtures, including its regression fixtures, are compared on arm64, amd64 and 386.",
     "The 386 and amd64 references of stage 8 were recorded under emulation on Apple Silicon; the stage 8 benchmark numbers come from one hosted amd64 runner.",
     "Stage 8B benchmark differences below about 5% are within the code-placement effect seen on unchanged benchmarks; the send loop is reported per CPU, not as one number.",
-    "Stage 8B was developed on darwin/arm64; Linux behaviour comes from the pinned images, amd64 and 386 under emulation."
+    "Stage 8B was developed on darwin/arm64; Linux behaviour comes from the pinned images, amd64 and 386 under emulation.",
+    "Stage 9 did not reach its milestone of at most 3 times PHP 8.5.12 (php -n) on any workload: after it the ratios are 5.8 to 27.3 on amd64 and 6.2 to 36.8 on arm64, and 10.9 to 311 against PHP with the tracing JIT.",
+    "Stage 9 ratios compare a Phego run that may use other cores for garbage collection with single-threaded PHP; the two amd64 runs before and after the changes used different CPUs, so only ratios are compared across them.",
+    "The stage 9 profiles were taken in a container on a shared development machine: shares only."
   ],
   "artifacts": {
     "benchstat/Dispatch-ubuntu-24.04-arm/BenchmarkVMDispatch.benchstat.txt": {
@@ -1009,17 +1071,393 @@
       "path": "W-17-vm/benchstat/stage8b/run1-f141267/vm-stage8b/vm-stage8b.system.txt",
       "sha256": "4037d472e772e4948de16e194df6a6f52e93fe6e35d62c95882e1df3da90fc57"
     },
+    "benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-amd64.after.txt": {
+      "path": "W-17-vm/benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-amd64.after.txt",
+      "sha256": "c6e7abd98f7bfeee80ba8153397158cab3bb46c4d86de6436a3be70a284c2b6f"
+    },
+    "benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-amd64.before.txt": {
+      "path": "W-17-vm/benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-amd64.before.txt",
+      "sha256": "115670b4b64bb64c7d642c8f4d543742e4c2db9cb46a78cf820ac83bf9e351ec"
+    },
+    "benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-amd64.benchstat.txt",
+      "sha256": "d8a9eb6c59750876d28adba180ae4f0e3a0c3ec823750ae0dcee348078e0a95c"
+    },
+    "benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-amd64.system.txt",
+      "sha256": "f745a7ddafa608dffd8b898aa7f42c8e0e280d09d1a440bc0db32bb5bd570571"
+    },
+    "benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-arm64.after.txt": {
+      "path": "W-17-vm/benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-arm64.after.txt",
+      "sha256": "bc25e564dd185db1659f8c29fdd9fe8fdd59b0236d678aaf8f1153246dfe9d31"
+    },
+    "benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-arm64.before.txt": {
+      "path": "W-17-vm/benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-arm64.before.txt",
+      "sha256": "f57315bc0ce7430db76e6fdf0a534ed63ee2b4a2865dcbfd3618b099af274310"
+    },
+    "benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-arm64.benchstat.txt",
+      "sha256": "7bf0d922983a6a18d9a148775c96a9005c2b1e96279664bee5f9112a8b4b0951"
+    },
+    "benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/1-quickened-3d63409-1dde03e/stage9-pair-arm64.system.txt",
+      "sha256": "468ccd3a72f353bda1acc656e1d6200001b084d7f9fbf8c04bc5e8d20ec18da1"
+    },
+    "benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-amd64.after.txt": {
+      "path": "W-17-vm/benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-amd64.after.txt",
+      "sha256": "91da722bb65afad3ae32c76025fbbeebf9d9ec8709efee1b9a24b8e942966ac5"
+    },
+    "benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-amd64.before.txt": {
+      "path": "W-17-vm/benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-amd64.before.txt",
+      "sha256": "84ea3813aa6ebae798ec0f2b4b0349b6c8fff3d902c7b5164c82d5eb0a12bb1f"
+    },
+    "benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-amd64.benchstat.txt",
+      "sha256": "007de092331f319a4f620462be337199ef8f5cb55e3977cac0620b4e855cd30d"
+    },
+    "benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-amd64.system.txt",
+      "sha256": "882a81540606a2a50ad97e7c68da138ebe12853da92709ba5c828c851213bc11"
+    },
+    "benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-arm64.after.txt": {
+      "path": "W-17-vm/benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-arm64.after.txt",
+      "sha256": "2150028af6b7aaadad026f672f8a5dd0a641f1ce78402035be286da860c915a2"
+    },
+    "benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-arm64.before.txt": {
+      "path": "W-17-vm/benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-arm64.before.txt",
+      "sha256": "67ceae7ef47e29ecab1bfa45ae02ce2e66e0ee348fcaecb895d6598812a8215b"
+    },
+    "benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-arm64.benchstat.txt",
+      "sha256": "cc7b67fb3863f00767ba894bed36c16686aa63987e951170a587a37958340ddc"
+    },
+    "benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/2-owned-1dde03e-ef6ad85/stage9-pair-arm64.system.txt",
+      "sha256": "dd9d1b0c2152af34cc28ae83724d93a3a447b3e7b65b30259450cb24a4d2a2b1"
+    },
+    "benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-amd64.after.txt": {
+      "path": "W-17-vm/benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-amd64.after.txt",
+      "sha256": "a84dbedd70a2de4531f59853238032819d223c11ae7e91f63ad915be94a16c0f"
+    },
+    "benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-amd64.before.txt": {
+      "path": "W-17-vm/benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-amd64.before.txt",
+      "sha256": "ce46187fd2b2ab6fbcdf36bcb00c882966ba4808710ee34b7c07f26a64ee7c5e"
+    },
+    "benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-amd64.benchstat.txt",
+      "sha256": "45908fa894541b37ee90da4dbf482aa04705b8d9c3fd09064f7f91860320f116"
+    },
+    "benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-amd64.system.txt",
+      "sha256": "8dba3f62c25f56e1465a12b2690c32d4f3a8786d916367436a0b13fd4aaa3cc8"
+    },
+    "benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-arm64.after.txt": {
+      "path": "W-17-vm/benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-arm64.after.txt",
+      "sha256": "1a96be1babce9570fd33e01ee6ecb546453efaad8aa93aa275e74ee0bc7b90e0"
+    },
+    "benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-arm64.before.txt": {
+      "path": "W-17-vm/benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-arm64.before.txt",
+      "sha256": "1477ab5604d77e7d7a997a6ff9fafdf5b460e99618c50aa3ad7a37aef547d616"
+    },
+    "benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-arm64.benchstat.txt",
+      "sha256": "a64aec4876382a506276cc42a7476c2bae9384c6f14ef140a3a5f8870b709d37"
+    },
+    "benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/3-rooted-ef6ad85-fd735be/stage9-pair-arm64.system.txt",
+      "sha256": "9db21681b82e93d0e03ea132400e970ebbd1e9c62408a7b7523e05fbae149e7c"
+    },
+    "benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-amd64.after.txt": {
+      "path": "W-17-vm/benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-amd64.after.txt",
+      "sha256": "41d918b51ecc8fc67b6e366dd29ae8ac25379ab458d9fb1bcd1eb3f9fa59a1e7"
+    },
+    "benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-amd64.before.txt": {
+      "path": "W-17-vm/benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-amd64.before.txt",
+      "sha256": "a7a875e9dfa5466b20dd1892c4cf9985ad198459f2da4f6b6071bc3ea7ec68cc"
+    },
+    "benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-amd64.benchstat.txt",
+      "sha256": "dbb3bd5ee584bac41a73ff555b5703319a174a4f088a78a73a7d76ffef664adc"
+    },
+    "benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-amd64.system.txt",
+      "sha256": "785c6f0d8cc72540d387a2692449365a3d4af282ff8ff1ea48d5f1b4d1408b80"
+    },
+    "benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-arm64.after.txt": {
+      "path": "W-17-vm/benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-arm64.after.txt",
+      "sha256": "6fbf12b5fec529fb7e8807b67d7decb8709eb6a929d0c53c6eba1bde38ac8f0f"
+    },
+    "benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-arm64.before.txt": {
+      "path": "W-17-vm/benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-arm64.before.txt",
+      "sha256": "2c02ee44aa8173f52ede1497667bb5553994081d13cc266e7905e5aa2e8f9c68"
+    },
+    "benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-arm64.benchstat.txt",
+      "sha256": "c821e78b74da7ca2cf4b56e8d9b87dc3be187e3c5cea7747ef5c0bfc3733b505"
+    },
+    "benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/4-pop-fd735be-9f127ce/stage9-pair-arm64.system.txt",
+      "sha256": "f03b169e8f315740b50305abc5ff512f846e33ecd15a9d981aa706aee7758bdc"
+    },
+    "benchstat/stage9/README.md": {
+      "path": "W-17-vm/benchstat/stage9/README.md",
+      "sha256": "99ccad4d4751ee2b33a1bdd125d1a572bb02ea08289ce93bb5a4cc70e91e2649"
+    },
+    "benchstat/stage9/after-four-5dd50e4/workloads-vs-php-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/after-four-5dd50e4/workloads-vs-php-amd64.benchstat.txt",
+      "sha256": "56b8eaf8dd0fcde160699176f4c558cae0fa2ae7085012bb65fb4484c266dccd"
+    },
+    "benchstat/stage9/after-four-5dd50e4/workloads-vs-php-amd64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage9/after-four-5dd50e4/workloads-vs-php-amd64.phego.txt",
+      "sha256": "333c55275d7c1e9e67ec59701704e2b147c2833e9ebf3475eb72a9136d9259e6"
+    },
+    "benchstat/stage9/after-four-5dd50e4/workloads-vs-php-amd64.php.txt": {
+      "path": "W-17-vm/benchstat/stage9/after-four-5dd50e4/workloads-vs-php-amd64.php.txt",
+      "sha256": "8c0ec1b96981b710b4531eb3c69c336156bc0189cc8b6ccf88b65e9eb0e0c9d9"
+    },
+    "benchstat/stage9/after-four-5dd50e4/workloads-vs-php-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/after-four-5dd50e4/workloads-vs-php-amd64.system.txt",
+      "sha256": "9fe30aa0bb6deeb06a6684b8ad34a721945e6ee650a8dd6a4144ea8550991915"
+    },
+    "benchstat/stage9/after-four-5dd50e4/workloads-vs-php-amd64.table.md": {
+      "path": "W-17-vm/benchstat/stage9/after-four-5dd50e4/workloads-vs-php-amd64.table.md",
+      "sha256": "7d6fe6d1484033c59d59291f31b3492d3c324932bd3ec1e1e16cfea5091da352"
+    },
+    "benchstat/stage9/after-four-5dd50e4/workloads-vs-php-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/after-four-5dd50e4/workloads-vs-php-arm64.benchstat.txt",
+      "sha256": "b02bc2c415b1bb50131299a850ea218e51b8b97969d0732be166768cc253e17c"
+    },
+    "benchstat/stage9/after-four-5dd50e4/workloads-vs-php-arm64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage9/after-four-5dd50e4/workloads-vs-php-arm64.phego.txt",
+      "sha256": "5ef4359d9d90ed26821ac30402c092d4a0280d73142a516cbd5063ac2f1e27cd"
+    },
+    "benchstat/stage9/after-four-5dd50e4/workloads-vs-php-arm64.php.txt": {
+      "path": "W-17-vm/benchstat/stage9/after-four-5dd50e4/workloads-vs-php-arm64.php.txt",
+      "sha256": "1d979fd2c5ba09dcc2bb939df68b3402a46f0029a7be5422013b217105023621"
+    },
+    "benchstat/stage9/after-four-5dd50e4/workloads-vs-php-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/after-four-5dd50e4/workloads-vs-php-arm64.system.txt",
+      "sha256": "e2ccbce1e5db48183baa2792acd6de2fbf4b68fea28990f32ed271c8793a50a9"
+    },
+    "benchstat/stage9/after-four-5dd50e4/workloads-vs-php-arm64.table.md": {
+      "path": "W-17-vm/benchstat/stage9/after-four-5dd50e4/workloads-vs-php-arm64.table.md",
+      "sha256": "4c3d1243a5c8477c399657017a15b7b3197eddd458ca7cc017379f8bdbb76e1f"
+    },
+    "benchstat/stage9/baseline-9df66e8/workloads-vs-php-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/baseline-9df66e8/workloads-vs-php-amd64.benchstat.txt",
+      "sha256": "4ca3a53f9d46d9f19646936c4eeeee0da63d6344b36261599b1d094403e9918c"
+    },
+    "benchstat/stage9/baseline-9df66e8/workloads-vs-php-amd64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage9/baseline-9df66e8/workloads-vs-php-amd64.phego.txt",
+      "sha256": "db6f8150822c5b9f062b0372054b68d83067ee38dc8cb33e77d02d1b02fa3bec"
+    },
+    "benchstat/stage9/baseline-9df66e8/workloads-vs-php-amd64.php.txt": {
+      "path": "W-17-vm/benchstat/stage9/baseline-9df66e8/workloads-vs-php-amd64.php.txt",
+      "sha256": "0a372c59c216128c5e39278429cddbf094893ac65532bbffeeb2a4811a802b66"
+    },
+    "benchstat/stage9/baseline-9df66e8/workloads-vs-php-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/baseline-9df66e8/workloads-vs-php-amd64.system.txt",
+      "sha256": "cfe31c3262618ea4c8d539d81c579af7fcfbef5569a21a7b254b75d8a0095671"
+    },
+    "benchstat/stage9/baseline-9df66e8/workloads-vs-php-amd64.table.md": {
+      "path": "W-17-vm/benchstat/stage9/baseline-9df66e8/workloads-vs-php-amd64.table.md",
+      "sha256": "8d0a7210ecc73e482a2f3f3a024fea17cfa2412f849d2cee121f62c327c36855"
+    },
+    "benchstat/stage9/baseline-9df66e8/workloads-vs-php-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/baseline-9df66e8/workloads-vs-php-arm64.benchstat.txt",
+      "sha256": "67e68fc322d64428be9f110c88ea8d58a43b6e37a6a19de68a64d31f5cd9da23"
+    },
+    "benchstat/stage9/baseline-9df66e8/workloads-vs-php-arm64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage9/baseline-9df66e8/workloads-vs-php-arm64.phego.txt",
+      "sha256": "8f5c13b0ba7788adc5e424b9fcb12ae23c13791c69fac3f24111f4ce72ef7ed9"
+    },
+    "benchstat/stage9/baseline-9df66e8/workloads-vs-php-arm64.php.txt": {
+      "path": "W-17-vm/benchstat/stage9/baseline-9df66e8/workloads-vs-php-arm64.php.txt",
+      "sha256": "4d5da6c7dd41ff1f3d455614ad5213565bee7449f1e9d7f89aa17d3d1a5b6a58"
+    },
+    "benchstat/stage9/baseline-9df66e8/workloads-vs-php-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/baseline-9df66e8/workloads-vs-php-arm64.system.txt",
+      "sha256": "12fcfbaea93afd2b1a5e24f032913fe7177581f69f2634800f6b292bb4b56a12"
+    },
+    "benchstat/stage9/baseline-9df66e8/workloads-vs-php-arm64.table.md": {
+      "path": "W-17-vm/benchstat/stage9/baseline-9df66e8/workloads-vs-php-arm64.table.md",
+      "sha256": "c26ea00989416f6378c391d9fe86f0528ea4e457319775ff1e200c04e772a3aa"
+    },
+    "benchstat/stage9/final-2fdfa4c/stage9-pair-amd64.after.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/stage9-pair-amd64.after.txt",
+      "sha256": "16379157aff0962304ae9cc5ba5d7d4091434a421188b91ef9d7a045ad013f46"
+    },
+    "benchstat/stage9/final-2fdfa4c/stage9-pair-amd64.before.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/stage9-pair-amd64.before.txt",
+      "sha256": "d2891cede956ae368afe939dab2246402ec4d39b2221312ed6bd9e48df60edd8"
+    },
+    "benchstat/stage9/final-2fdfa4c/stage9-pair-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/stage9-pair-amd64.benchstat.txt",
+      "sha256": "afae635e1730b52bb761542fd2305fda1e7be17eab0dcdc55b7c92990d331fb5"
+    },
+    "benchstat/stage9/final-2fdfa4c/stage9-pair-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/stage9-pair-amd64.system.txt",
+      "sha256": "8aea64759b829b5cbf9056d4e32f179bc187d2cf884d8954385baf36b8db33bd"
+    },
+    "benchstat/stage9/final-2fdfa4c/stage9-pair-arm64.after.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/stage9-pair-arm64.after.txt",
+      "sha256": "fed75408a56d786cf06629e949abc457ea03c2be630e3d5048b510d7906732ad"
+    },
+    "benchstat/stage9/final-2fdfa4c/stage9-pair-arm64.before.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/stage9-pair-arm64.before.txt",
+      "sha256": "777b27fd68bb93b84b05154e4369594d9ad8359fdc35ea9f62010c08a17063d7"
+    },
+    "benchstat/stage9/final-2fdfa4c/stage9-pair-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/stage9-pair-arm64.benchstat.txt",
+      "sha256": "6021c24d0a0e469100294c73e4d5bfd22c6262e47405b14f131ae386bdbd0e67"
+    },
+    "benchstat/stage9/final-2fdfa4c/stage9-pair-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/stage9-pair-arm64.system.txt",
+      "sha256": "206deea3528f2209998d184404d1e012ad4a71e6da695ca70fa232c6a063e838"
+    },
+    "benchstat/stage9/final-2fdfa4c/workloads-vs-php-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/workloads-vs-php-amd64.benchstat.txt",
+      "sha256": "5fe17ed69ec99590050ebe4c37d69ec54d8a837e9c7f3cfe4677ca755cf99e2e"
+    },
+    "benchstat/stage9/final-2fdfa4c/workloads-vs-php-amd64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/workloads-vs-php-amd64.phego.txt",
+      "sha256": "4ae445d58d953fa80d5d639223b8ed3318593d9f0aebfefa7cad0d6291c7fd17"
+    },
+    "benchstat/stage9/final-2fdfa4c/workloads-vs-php-amd64.php.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/workloads-vs-php-amd64.php.txt",
+      "sha256": "aa2f4eb59a216666d2f90a2fc7e479e751ec0d59c6befbb76142501b32da1d36"
+    },
+    "benchstat/stage9/final-2fdfa4c/workloads-vs-php-amd64.phpjit.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/workloads-vs-php-amd64.phpjit.txt",
+      "sha256": "76ef040bf52c5cd0cb2bc658f779d59311a1e086e8eab532a6c410f8548e5c02"
+    },
+    "benchstat/stage9/final-2fdfa4c/workloads-vs-php-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/workloads-vs-php-amd64.system.txt",
+      "sha256": "928749a900dfa268c8daf74ffd8a482c91aefcc5bd127e1d81f6361543df4b0d"
+    },
+    "benchstat/stage9/final-2fdfa4c/workloads-vs-php-amd64.table.md": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/workloads-vs-php-amd64.table.md",
+      "sha256": "db8a8abbf6b3963919c1ca7d80fc41236fc223bdd95dda412b9cd0c3d0ca03c8"
+    },
+    "benchstat/stage9/final-2fdfa4c/workloads-vs-php-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/workloads-vs-php-arm64.benchstat.txt",
+      "sha256": "1fd37f51cf2a38b7d72a4afcf38f720fba09565350f4c5be2e429893953eda63"
+    },
+    "benchstat/stage9/final-2fdfa4c/workloads-vs-php-arm64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/workloads-vs-php-arm64.phego.txt",
+      "sha256": "0ecb39040a16600d32b6ab57b9b300da4d884066d15056e6c82c0e06131dd43f"
+    },
+    "benchstat/stage9/final-2fdfa4c/workloads-vs-php-arm64.php.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/workloads-vs-php-arm64.php.txt",
+      "sha256": "d1ff90a7eb8f0ae4b5a4d207c9de8bd807ba5343e78c8d37c1e93cd90139dd8d"
+    },
+    "benchstat/stage9/final-2fdfa4c/workloads-vs-php-arm64.phpjit.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/workloads-vs-php-arm64.phpjit.txt",
+      "sha256": "0441a11249c239808a5e84a710c9c587dc6f86e4736c02887a89da020d994d8d"
+    },
+    "benchstat/stage9/final-2fdfa4c/workloads-vs-php-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/workloads-vs-php-arm64.system.txt",
+      "sha256": "f625540824f9e219e0625732fc399d6391a37f71c080772a16acd1494f13b359"
+    },
+    "benchstat/stage9/final-2fdfa4c/workloads-vs-php-arm64.table.md": {
+      "path": "W-17-vm/benchstat/stage9/final-2fdfa4c/workloads-vs-php-arm64.table.md",
+      "sha256": "194a2737ba65d4d9a55000d8d5accf74d934da314efb11dbac5c42096c6ffe26"
+    },
+    "benchstat/stage9/profile-9f127ce/arith.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-9f127ce/arith.top.txt",
+      "sha256": "14abee10d53bc6bc9068fc48e1b39f064e993d2e072e7d385bdf6afb32c80229"
+    },
+    "benchstat/stage9/profile-9f127ce/array_assoc.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-9f127ce/array_assoc.top.txt",
+      "sha256": "fec296b573ca6bb0f25c8cb34c68e8f4aa68ac636b847a40da7b02cf8600ab03"
+    },
+    "benchstat/stage9/profile-9f127ce/array_foreach.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-9f127ce/array_foreach.top.txt",
+      "sha256": "a02dadb1eeb863e765a6dadb7276505f83865366246acd47addca4944bc8d29e"
+    },
+    "benchstat/stage9/profile-9f127ce/array_rw.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-9f127ce/array_rw.top.txt",
+      "sha256": "d27ac4115b901b6b69af8a48d6458d3aff5ae2c765723f64964442462f21bb21"
+    },
+    "benchstat/stage9/profile-9f127ce/call.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-9f127ce/call.top.txt",
+      "sha256": "8ff4dff004e2a916c2e656f37a7cd562e835998bbb8be2a0cf13ffbf0d867e47"
+    },
+    "benchstat/stage9/profile-9f127ce/closure.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-9f127ce/closure.top.txt",
+      "sha256": "3eac056de414575111c1ef5f29dab7954281b0aa9927121da92e7260d0d884e2"
+    },
+    "benchstat/stage9/profile-9f127ce/concat.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-9f127ce/concat.top.txt",
+      "sha256": "156ad2d1d18e0b3fc5f1a5d2d0845fe7db8a4a7ed53cf22c460a279beac5b369"
+    },
+    "benchstat/stage9/profile-9f127ce/generator.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-9f127ce/generator.top.txt",
+      "sha256": "23fae47bc8f29377b4badba8735cd4be3166bb4808a0ea1a108152435e202de1"
+    },
+    "benchstat/stage9/profile-9f127ce/method.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-9f127ce/method.top.txt",
+      "sha256": "42d580c00c662483a3028c5914b66816f5f868ae334acb5d0342232ad2f1a242"
+    },
+    "benchstat/stage9/profile-9f127ce/recursion.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-9f127ce/recursion.top.txt",
+      "sha256": "92c8240155b15126983cacf0bb1f064cec19920d622a1f1903c2f9b8e5cc77f9"
+    },
+    "benchstat/stage9/profile-baseline-9df66e8/README.md": {
+      "path": "W-17-vm/benchstat/stage9/profile-baseline-9df66e8/README.md",
+      "sha256": "8705e026b9c1d25aad265e899c9d0f0f2d115360f6abd02145a1767330cc4a9a"
+    },
+    "benchstat/stage9/profile-baseline-9df66e8/arith.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-baseline-9df66e8/arith.top.txt",
+      "sha256": "7065db53c40ffae535e1adecf46a0405ce6eeb91eba4f077397153e0e70a6778"
+    },
+    "benchstat/stage9/profile-baseline-9df66e8/array_assoc.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-baseline-9df66e8/array_assoc.top.txt",
+      "sha256": "a2851898066cfc293e8a0d0ade97ec35312a64f2267b09de84eb15e86e7e9856"
+    },
+    "benchstat/stage9/profile-baseline-9df66e8/array_foreach.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-baseline-9df66e8/array_foreach.top.txt",
+      "sha256": "71da5ff5414bdb62af1ee3180c53a4d9a8704811fba1be4e8b46c7acdd4f0584"
+    },
+    "benchstat/stage9/profile-baseline-9df66e8/array_rw.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-baseline-9df66e8/array_rw.top.txt",
+      "sha256": "656798f3b36bb1758d96174f65b0beddde1854d146f78d5e094861031c4a6fc2"
+    },
+    "benchstat/stage9/profile-baseline-9df66e8/call.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-baseline-9df66e8/call.top.txt",
+      "sha256": "b32c23c5daf48128153810ade3a0e75b5d30325e5095d14da1088cae70169bec"
+    },
+    "benchstat/stage9/profile-baseline-9df66e8/closure.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-baseline-9df66e8/closure.top.txt",
+      "sha256": "d4784540387d82c322ece4d0bd34668ea18a02e9e9c2ae6f21f09a3e01fff210"
+    },
+    "benchstat/stage9/profile-baseline-9df66e8/concat.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-baseline-9df66e8/concat.top.txt",
+      "sha256": "887255a5e8e43dc34aeb226119216186e7624a67d7e64497693d61503ffb32c5"
+    },
+    "benchstat/stage9/profile-baseline-9df66e8/generator.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-baseline-9df66e8/generator.top.txt",
+      "sha256": "fa5eb00b0f59d65ff1b41b786d6ce86cb56299002593a06b71a59125ac0127f3"
+    },
+    "benchstat/stage9/profile-baseline-9df66e8/method.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-baseline-9df66e8/method.top.txt",
+      "sha256": "bd6a9f47eecf15b27bb8bba367250f7fe7f098adbb4c4938a16037a41bdbb172"
+    },
+    "benchstat/stage9/profile-baseline-9df66e8/recursion.top.txt": {
+      "path": "W-17-vm/benchstat/stage9/profile-baseline-9df66e8/recursion.top.txt",
+      "sha256": "0ae6c9d0aebe65acb46a01b030880a139746c3999ae2717df8dae8619d4eb7b0"
+    },
     "local/differential.log": {
       "path": "W-17-vm/local/differential.log",
-      "sha256": "7fcf8c3d74d34b6f130341bc3ebe852ab1fdb1722dd583f21da22b6402ed383d"
+      "sha256": "91ad82a5caac007af413daf23bdd41e88b57bb3080c684b9d74a8c3ec9de5760"
     },
     "local/go-test.log": {
       "path": "W-17-vm/local/go-test.log",
-      "sha256": "63330eace0722c2aad340192f34fc27f0abe39044e7d419e6c2d043b00e2e802"
+      "sha256": "00d3658b9df326d14501068935a73093f86c8ac0a92adb0345ab9e6c20990784"
     },
     "local/race.log": {
       "path": "W-17-vm/local/race.log",
-      "sha256": "0b9cad17787f6038b2d5dec2c70e0a88bf18f17535685fa0561ad9568e7ba05d"
+      "sha256": "1e36f26bec259232a231e61362bd38a5ae6b75f45a358afc318c4cfae0c86c9b"
     },
     "stage2/random-differential.txt": {
       "path": "W-17-vm/stage2/random-differential.txt",
