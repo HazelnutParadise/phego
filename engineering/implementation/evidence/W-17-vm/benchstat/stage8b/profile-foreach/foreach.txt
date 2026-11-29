@@ -1,0 +1,89 @@
+# GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go test -c ./internal/runtime at ef07550, run in php@sha256:add6a138b6bd07edd645088917c081579f6e0d52d3c4361aff9d9309e6ebf9d9 with --network none on an Apple M3 host (OrbStack)
+# -test.bench '^BenchmarkVMGenerators/foreach$' -test.benchtime 10000x -test.cpuprofile; go tool pprof -top -nodecount 200; grouped by group.py (flat time, 10,000 runs of 2,000 elements)
+# Profile shares only: local times under load are not comparable with CI
+
+vm (loop and value ops)      3090 ms   65.3%   154.5 ns/elem
+resume                        590 ms   12.5%    29.5 ns/elem
+fetch                         580 ms   12.3%    29.0 ns/elem
+go runtime                    270 ms    5.7%    13.5 ns/elem
+yield                         200 ms    4.2%    10.0 ns/elem
+total 4730 ms, 236.5 ns/elem
+
+File: rt-final.test
+Build ID: 6aeaee987bab4f85833857d31ec7cbbec7d7cc51
+Type: cpu
+Time: 2026-11-29 00:28:07 CST
+Duration: 4.89s, Total samples = 4.97s (101.65%)
+Showing nodes accounting for 4.73s, 95.17% of 4.97s total
+Dropped 72 nodes (cum <= 0.02s)
+      flat  flat%   sum%        cum   cum%
+     1.61s 32.39% 32.39%      4.81s 96.78%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).loop
+     0.38s  7.65% 40.04%      0.38s  7.65%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).kill
+     0.25s  5.03% 45.07%      0.26s  5.23%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).releaseValue
+     0.20s  4.02% 49.09%      0.61s 12.27%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).iterFetchGenerator
+     0.20s  4.02% 53.12%      0.56s 11.27%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).yield
+     0.18s  3.62% 56.74%      0.18s  3.62%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).setReg
+     0.14s  2.82% 59.56%      0.34s  6.84%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).iterFetched
+     0.13s  2.62% 62.17%      0.13s  2.62%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).slot
+     0.11s  2.21% 64.39%      0.11s  2.21%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).fastBinary
+     0.10s  2.01% 66.40%      0.16s  3.22%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).genResumeNext
+     0.10s  2.01% 68.41%      0.30s  6.04%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).incDec
+     0.10s  2.01% 70.42%      0.10s  2.01%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).objIterOf (inline)
+     0.08s  1.61% 72.03%      0.16s  3.22%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).iterStore
+     0.07s  1.41% 73.44%      0.16s  3.22%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).genLeft
+     0.07s  1.41% 74.85%      0.20s  4.02%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).poll
+     0.07s  1.41% 76.26%      0.07s  1.41%  github.com/HazelnutParadise/phego/internal/runtime.retain (inline)
+     0.06s  1.21% 77.46%      0.14s  2.82%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).genEnter
+     0.06s  1.21% 78.67%      0.06s  1.21%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).increment
+     0.06s  1.21% 79.88%      0.97s 19.52%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).iterNextGenerator
+     0.05s  1.01% 80.89%      0.06s  1.21%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).genAcquire
+     0.05s  1.01% 81.89%      0.05s  1.01%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).genPush
+     0.05s  1.01% 82.90%      0.05s  1.01%  github.com/HazelnutParadise/phego/internal/runtime.value.deref (inline)
+     0.05s  1.01% 83.90%      0.10s  2.01%  runtime.chanrecv
+     0.05s  1.01% 84.91%      0.05s  1.01%  runtime.empty
+     0.05s  1.01% 85.92%      0.05s  1.01%  runtime.ifaceeq
+     0.04s   0.8% 86.72%      0.04s   0.8%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).chainErrors
+     0.04s   0.8% 87.53%      0.08s  1.61%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).genCur
+     0.04s   0.8% 88.33%      0.04s   0.8%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).genCurrentAfter
+     0.04s   0.8% 89.13%      0.04s   0.8%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).genPop
+     0.04s   0.8% 89.94%      0.04s   0.8%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).stopped (inline)
+     0.04s   0.8% 90.74%      0.04s   0.8%  runtime.futex
+     0.03s   0.6% 91.35%      0.03s   0.6%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).genEnterCheck
+     0.03s   0.6% 91.95%      0.03s   0.6%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).genStartPending
+     0.03s   0.6% 92.56%      0.17s  3.42%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).iterKeyTraversable
+     0.03s   0.6% 93.16%      0.13s  2.62%  runtime.selectnbrecv
+     0.03s   0.6% 93.76%      0.03s   0.6%  runtime.typePointers.next
+     0.02s   0.4% 94.16%      0.48s  9.66%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).iterNextTraversable
+     0.01s   0.2% 94.37%      0.26s  5.23%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).genResumeIn
+     0.01s   0.2% 94.57%      0.49s  9.86%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).iterNext
+     0.01s   0.2% 94.77%      0.64s 12.88%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).iterResumed
+     0.01s   0.2% 94.97%      0.05s  1.01%  runtime.mallocgc
+     0.01s   0.2% 95.17%      0.03s   0.6%  runtime.mallocgcSmallScanNoHeader
+         0     0% 95.17%      4.88s 98.19%  github.com/HazelnutParadise/phego/internal/runtime.(*Program).Run (inline)
+         0     0% 95.17%      4.88s 98.19%  github.com/HazelnutParadise/phego/internal/runtime.(*Program).run
+         0     0% 95.17%      4.84s 97.38%  github.com/HazelnutParadise/phego/internal/runtime.(*Program).run.func1
+         0     0% 95.17%      0.04s   0.8%  github.com/HazelnutParadise/phego/internal/runtime.(*Request).Close
+         0     0% 95.17%      4.84s 97.38%  github.com/HazelnutParadise/phego/internal/runtime.(*execution).call (inline)
+         0     0% 95.17%      4.84s 97.38%  github.com/HazelnutParadise/phego/internal/runtime.(*execution).callInScope
+         0     0% 95.17%      4.84s 97.38%  github.com/HazelnutParadise/phego/internal/runtime.(*execution).invoke
+         0     0% 95.17%      4.88s 98.19%  github.com/HazelnutParadise/phego/internal/runtime.(*execution).run
+         0     0% 95.17%      4.84s 97.38%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).body
+         0     0% 95.17%      0.03s   0.6%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).createGenerator
+         0     0% 95.17%      0.03s   0.6%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).enter
+         0     0% 95.17%      0.04s   0.8%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).genCurrent (inline)
+         0     0% 95.17%      0.04s   0.8%  github.com/HazelnutParadise/phego/internal/runtime.(*vmState).push
+         0     0% 95.17%      4.88s 98.19%  github.com/HazelnutParadise/phego/internal/runtime.BenchmarkVMGenerators.func1
+         0     0% 95.17%      0.03s   0.6%  runtime.bgsweep
+         0     0% 95.17%      0.05s  1.01%  runtime.bulkBarrierPreWrite
+         0     0% 95.17%      0.03s   0.6%  runtime.gcBgMarkWorker
+         0     0% 95.17%      0.03s   0.6%  runtime.gcBgMarkWorker.func2
+         0     0% 95.17%      0.03s   0.6%  runtime.gcDrain
+         0     0% 95.17%      0.03s   0.6%  runtime.mcall
+         0     0% 95.17%      0.03s   0.6%  runtime.newproc
+         0     0% 95.17%      0.03s   0.6%  runtime.newproc.func1
+         0     0% 95.17%      0.03s   0.6%  runtime.park_m
+         0     0% 95.17%      0.09s  1.81%  runtime.systemstack
+         0     0% 95.17%      0.03s   0.6%  runtime.wakep
+         0     0% 95.17%      0.04s   0.8%  runtime.wbMove
+         0     0% 95.17%      4.87s 97.99%  testing.(*B).launch
+         0     0% 95.17%      4.88s 98.19%  testing.(*B).runN

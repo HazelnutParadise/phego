@@ -79,7 +79,7 @@ func (s *vmState) invoke(fn *vmFunction, this value, scope, called *class, args 
 	out := s.end
 	release := out.kind == endNormal || out.kind == endReturn || out.kind == endThrow || out.kind == endExit
 	for len(s.frames) > depth {
-		if perr := s.pop(release); perr != nil && release {
+		if perr := s.popLeaving(release); perr != nil && release {
 			// A destructor of the frame's values failed: that is how the
 			// call ends. An exception the call was already leaving with
 			// becomes the previous of the destructor's.

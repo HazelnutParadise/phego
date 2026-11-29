@@ -1,0 +1,397 @@
+=== a01_send_dtor_reentry.php
+got D0
+send -> (1)
+dtor 0
+got D1
+send -> (2)
+dtor 1
+got D2
+send -> (3)
+dtor 2
+  in dtor next: Error: Cannot resume an already running generator
+got D3
+send -> (4)
+true
+dtor 3
+
+[exit=0]
+### a01_send_dtor_reentry.php end=Completed steps=570 err=<nil>
+=== a02_result_dtor_resumes_same.php
+  gen got (a) at 0
+dtor 0 ->   gen got (from-dtor-0) at 1
+D2
+  gen got (b) at 2
+dtor 2 -> Error: Cannot resume an already running generator
+dtor 1 ->   gen got (from-dtor-1) at 3
+D4
+  gen got NULL at 4
+dtor 4 -> Error: Cannot resume an already running generator
+dtor 3 ->   gen got (from-dtor-3) at 5
+dtor 5 -> Error: Cannot resume an already running generator
+D6
+  gen got (c) at 6
+dtor 6 -> Error: Cannot resume an already running generator
+end
+true
+dtor 7 -> NULL
+
+[exit=0]
+### a02_result_dtor_resumes_same.php end=Completed steps=878 err=<nil>
+=== a03_throw_caught_yields.php
+(0)
+caught e1
+(after-catch-0)
+recv2 (s1)
+finally 0
+(1)
+caught e2
+(after-catch-1)
+finally 1
+e3 escaped: e3
+recv NULL
+finally 0
+NULL
+(1)(1)
+recv (loop)
+finally 1
+(2)
+recv (loop)
+finally 2
+(3)
+recv (loop)
+finally 3
+(4)
+recv (loop)
+finally 4
+NULL
+(7)
+outer caught closed
+
+[exit=0]
+### a03_throw_caught_yields.php end=Completed steps=821 err=<nil>
+=== a04_send_into_delegate_of_other.php
+(1)
+inner a=(direct-1)
+(2)
+(2)(1)
+inner b=(via-outer)
+(3)
+inner c=(direct-2)
+NULL
+false
+(iret)
+(3)
+outer r=iret
+(o1)
+gr2: Cannot get return value of a generator that hasn't returned
+caught into-inner
+false
+Fatal error: Uncaught ClosedGeneratorException: Generator yielded from aborted, no return value available in /w/t.php:19
+Stack trace:
+#0 {main}
+  thrown in /w/t.php on line 19
+
+[exit=255]
+### a04_send_into_delegate_of_other.php end=UncaughtThrowable steps=536 err=ClosedGeneratorException: Generator yielded from aborted, no return value available
+=== a05_running.php
+1: Cannot resume an already running generator
+2: Cannot resume an already running generator
+3: Cannot resume an already running generator
+4: Cannot resume an already running generator
+0=>1
+1=>2
+i1: Cannot resume an already running generator
+o 0=>10
+x=NULL
+i2: Cannot resume an already running generator
+o 1=>11
+o 0=>12
+i1: Cannot resume an already running generator
+10
+x=(S)
+i2: Cannot resume an already running generator
+(11)
+true
+
+[exit=0]
+### a05_running.php end=Completed steps=399 err=<nil>
+=== a06_foreach_forms.php
+0 => 1
+k => 2
+0 => 3
+x => 4
+0 => 5
+1 => 6
+0 => 7
+0 => 8
+b returned B
+r 1
+r 2
+r 3
+after break: 4
+
+Fatal error: Uncaught Exception: Cannot rewind a generator that was already run in /w/t.php:13
+Stack trace:
+#0 {main}
+  thrown in /w/t.php on line 13
+
+[exit=255]
+### a06_foreach_forms.php end=UncaughtThrowable steps=336 err=Exception: Cannot rewind a generator that was already run
+=== a07_return_finally.php
+g1 0=>1
+f1
+g1 ret=(r1)
+f1
+NULL
+false
+g1 ret2=(r1)
+g2 0=>1
+f2
+g2 ret=(r2b)
+f2
+NULL
+false
+g2 ret2=(r2b)
+g3 0=>1
+f3
+g3 caught from finally
+f3
+g3 caught2 from finally
+g4 0=>1
+f4a
+g4 1=>in-finally
+f4b
+f4c
+g4 ret=(r4)
+f4a
+NULL
+true
+(in-finally)
+f4b
+f4c
+g4 ret2=(r4)
+
+[exit=0]
+### a07_return_finally.php end=Completed steps=707 err=<nil>
+=== a08_uncaught_trace_next.php
+
+Fatal error: Uncaught LogicException: boom in /w/t.php:2
+Stack trace:
+#0 /w/t.php(3): inner()
+#1 [internal function]: outer()
+#2 /w/t.php(4): Generator->next()
+#3 /w/t.php(5): drive(Object(Generator))
+#4 {main}
+  thrown in /w/t.php on line 2
+
+[exit=255]
+### a08_uncaught_trace_next.php end=UncaughtThrowable steps=27 err=LogicException: boom
+=== a09_uncaught_trace_send.php
+
+Fatal error: Uncaught RuntimeException: sent v in /w/t.php:2
+Stack trace:
+#0 [internal function]: g()
+#1 /w/t.php(3): Generator->send('v')
+#2 /w/t.php(6): f(Object(Generator))
+#3 {main}
+  thrown in /w/t.php on line 2
+
+[exit=255]
+### a09_uncaught_trace_send.php end=UncaughtThrowable steps=35 err=RuntimeException: sent v
+=== a10_uncaught_trace_foreach.php
+1
+2
+
+Fatal error: Uncaught Exception: in method gen in /w/t.php:2
+Stack trace:
+#0 /w/t.php(3): C->gen()
+#1 /w/t.php(4): walk()
+#2 {main}
+  thrown in /w/t.php on line 2
+
+[exit=255]
+### a10_uncaught_trace_foreach.php end=UncaughtThrowable steps=32 err=Exception: in method gen
+=== a11_destruct_gen.php
+finally 1
+D1 dtor
+--
+finally 2
+D2 dtor
+--
+v=1
+finally 3
+D3 dtor
+--
+finally 4
+D4 dtor
+outer finally
+Do dtor
+--
+o v=1
+o v=2
+finally 4
+D4 dtor
+outer finally
+Do dtor
+end
+
+[exit=0]
+### a11_destruct_gen.php end=Completed steps=333 err=<nil>
+=== a12_kill_dtor_after_resume.php
+body 0 v0
+Dv0 dtor
+D0 dtor
+body 1 v1
+Dv1 dtor
+D1 dtor
+body 2 v2
+--
+v0
+Dv0 dtor
+D0 dtor
+1
+Dv1 dtor
+D1 dtor
+v2
+end
+Dv2 dtor
+D2 dtor
+Dv2 dtor
+D2 dtor
+
+[exit=0]
+### a12_kill_dtor_after_resume.php end=Completed steps=427 err=<nil>
+=== b01_exit_in_method_resume.php
+1
+x=s
+D dtor
+
+[exit=3]
+### b01_exit_in_method_resume.php end=Exited steps=36 err=<nil>
+=== b02_exit_in_foreach_delegate.php
+v=1
+inner exits
+bye
+
+[exit=0]
+### b02_exit_in_foreach_delegate.php end=Exited steps=22 err=<nil>
+=== b03_fatal_in_gen.php
+v=1
+h finally
+
+Fatal error: Uncaught Error: Call to undefined function undefined_fn() in /w/t.php:3
+Stack trace:
+#0 /w/t.php(4): g()
+#1 /w/t.php(5): h()
+#2 {main}
+  thrown in /w/t.php on line 3
+
+[exit=255]
+### b03_fatal_in_gen.php end=UncaughtThrowable steps=21 err=Error: Call to undefined function undefined_fn()
+=== b04_deep_yieldfrom.php
+1
+S
+false 3001
+t=2
+c=1
+cm=1
+
+[exit=0]
+### b04_deep_yieldfrom.php end=Completed steps=210704 err=<nil>
+=== b05_throw_into_delegate_tree.php
+leaf1
+leaf1 caught t1
+leaf1-c
+leaf1 finally
+mid a=r1
+(leaf2)
+(leaf2)
+leaf2 got (w)
+(leaf2-2)
+leaf2 caught t2
+(leaf2-c)
+(leaf2-c)
+
+Fatal error: Uncaught Exception: Cannot rewind a generator that was already run in /w/t.php:14
+Stack trace:
+#0 {main}
+  thrown in /w/t.php on line 14
+leaf2 finally
+
+[exit=255]
+### b05_throw_into_delegate_tree.php end=UncaughtThrowable steps=331 err=Exception: Cannot rewind a generator that was already run
+=== b06_finally_yield_destroy.php
+finally start
+in finally
+inner finally
+after unset
+h finally
+(99)
+after unset h
+k 1
+k finally 1
+k finally 2
+end
+
+[exit=0]
+### b06_finally_yield_destroy.php end=Completed steps=134 err=<nil>
+=== b07_iter_throws_in_foreach.php
+0 => 0
+1 => 1
+g caught next throws
+0 => after
+0
+(1)
+g caught next throws
+(after)
+false
+
+[exit=0]
+### b07_iter_throws_in_foreach.php end=Completed steps=303 err=<nil>
+=== b08_gen_dtor_in_dest_reg.php
+D0 dtor
+D1 dtor
+  dtor foreach 100
+  dtor foreach 101
+end
+D2 dtor
+  dtor foreach 200
+  dtor foreach 201
+
+[exit=0]
+### b08_gen_dtor_in_dest_reg.php end=Completed steps=236 err=<nil>
+=== b09_yield_from_gen_already_init.php
+inner start
+1
+outer start
+1
+inner x=(S)
+(2)
+inner start
+inner x=NULL
+outer start
+
+Fatal error: Uncaught Error: Generator passed to yield from was aborted without proper return and is unable to continue in /w/t.php:4
+Stack trace:
+#0 /w/t.php(10): outer(Object(Generator))
+#1 {main}
+  thrown in /w/t.php on line 4
+
+[exit=255]
+### b09_yield_from_gen_already_init.php end=UncaughtThrowable steps=164 err=Error: Generator passed to yield from was aborted without proper return and is unable to continue
+=== b10_closed_gen_exc.php
+1
+direct caught inner dies
+outer caught ClosedGeneratorException: Generator yielded from aborted, no return value available
+true
+(o-after)
+false
+direct caught2
+outer caught ClosedGeneratorException: Generator yielded from aborted, no return value available
+NULL
+direct caught3
+outer caught ClosedGeneratorException: Generator yielded from aborted, no return value available
+NULL
+
+[exit=0]
+### b10_closed_gen_exc.php end=Completed steps=323 err=<nil>

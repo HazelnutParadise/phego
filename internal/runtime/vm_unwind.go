@@ -112,6 +112,11 @@ func (s *vmState) escaped(ex *object) completion {
 // reports true when a handler took over, and the loop then continues at
 // the top frame's pc. Otherwise the run has ended.
 func (s *vmState) raise(err error) bool {
+	if e, ok := err.(vmResumedError); ok {
+		// Not an error: the frames changed for a resume of a generator
+		// (stage 8B), and the loop goes on at the top frame's pc.
+		return s.genResumedOn(e)
+	}
 	if s.ended {
 		return false
 	}
@@ -138,6 +143,33 @@ func (s *vmState) raise(err error) bool {
 // when a handler took that exception over.
 func (s *vmState) exitFrames(code int) bool {
 	for len(s.frames) > s.floor {
+		if top := s.frames[len(s.frames)-1]; top.resumed {
+			// The frame of a generator an instruction of this loop
+			// resumed: the exit leaves it, and goes on through the
+			// generators that yield from it, then the instruction.
+			act, err := s.genLeftExit(top, code)
+			switch act {
+			case vmResumeAgain:
+				gr := s.gens
+				if ex := gr.pendThrow; ex != nil {
+					// A destructor's exception replaced the exit.
+					gr.pendThrow = nil
+					return s.throwObject(ex)
+				}
+				if c := gr.pendExit; c != 0 {
+					gr.pendExit, code = 0, c-1
+					continue
+				}
+			case vmResumeFailed:
+				if c, ok := exitCodeOf(err); ok {
+					code = c
+					continue
+				}
+				return s.raise(err)
+			}
+			s.stop(s.internal("a resume went on after an exit left its generator"))
+			return false
+		}
 		if err := s.pop(true); err != nil {
 			return s.raise(err)
 		}
@@ -244,6 +276,35 @@ func (s *vmState) throwObject(ex *object) bool {
 			return true
 		}
 		s.discardPending(f, -1, ex)
+		if f.resumed {
+			// The frame of a generator an instruction of this loop
+			// resumed: the exception leaves it, and is thrown into the
+			// generator that yields from it or goes on from the
+			// instruction (zend_generator_resume).
+			act, err := s.genLeftThrow(f, ex)
+			switch act {
+			case vmResumeAgain:
+				gr := s.gens
+				if next := gr.pendThrow; next != nil {
+					gr.pendThrow = nil
+					ex = next
+					continue
+				}
+			case vmResumeFailed:
+				if code, ok := exitCodeOf(err); ok {
+					return s.exitFrames(code)
+				}
+				next, ok, fail := s.thrownObject(err)
+				if !ok {
+					s.stop(fail)
+					return false
+				}
+				ex = next
+				continue
+			}
+			s.stop(s.internal("a resume went on after an exception left its generator"))
+			return false
+		}
 		if len(s.frames) <= s.floor {
 			s.ended = true
 			s.end = s.escaped(ex)

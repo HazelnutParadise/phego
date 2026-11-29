@@ -1,0 +1,122 @@
+=== c01_dtor_throws_on_gen_return.php
+v=1
+v=2
+~T1
+caught dtor1
+~T1
+caught2 dtor1 valid=false
+(5)
+o v=1
+o v=2
+~T1
+caught3 dtor1
+
+[exit=0]
+### c01_dtor_throws_on_gen_return.php end=Completed steps=277 err=<nil>
+=== c02_dtor_throws_on_result_reg.php
+~T0
+1 ok
+~T1
+caught dtor1 cur=2
+end
+~T2
+
+[exit=0]
+### c02_dtor_throws_on_result_reg.php end=Completed steps=150 err=<nil>
+=== c03_dtor_exit_in_kill.php
+v0
+~T0
+v1
+~T1
+v2
+~T2
+~T3
+
+[exit=4]
+### c03_dtor_exit_in_kill.php end=Exited steps=169 err=<nil>
+=== c04_dtor_exit_on_return.php
+v=1
+g finally
+~T exit
+
+[exit=2]
+### c04_dtor_exit_on_return.php end=Exited steps=28 err=<nil>
+=== c05_throw_method_rethrow_trace.php
+wrapped prev=orig
+#0 [internal function]: g()
+#1 /w/t.php(4): Generator->throw(Object(LogicException))
+#2 /w/t.php(6): call(Object(Generator))
+#3 {main}
+
+Fatal error: Uncaught LogicException: orig in /w/t.php:4
+Stack trace:
+#0 /w/t.php(8): call(Object(Generator))
+#1 {main}
+
+Next RuntimeException: wrapped in /w/t.php:3
+Stack trace:
+#0 [internal function]: g()
+#1 /w/t.php(4): Generator->throw(Object(LogicException))
+#2 /w/t.php(8): call(Object(Generator))
+#3 {main}
+  thrown in /w/t.php on line 3
+
+[exit=255]
+### c05_throw_method_rethrow_trace.php end=UncaughtThrowable steps=113 err=RuntimeException: wrapped
+=== c06_genret_in_dest_reg.php
+x=Ds1
+Ds1 dtor
+x2
+Ds2 dtor
+a=NULL
+r=ret
+g null
+Dret dtor
+end
+
+[exit=0]
+### c06_genret_in_dest_reg.php end=Completed steps=146 err=<nil>
+=== c07_nested_resume_in_dtor_during_iter.php
+body 0
+D0 dtor
+  inner 0=>0
+  inner 1=>1
+  inner 2=>2
+body 1
+D1 dtor
+
+Fatal error: Uncaught Exception: Cannot rewind a generator that was already run in /w/t.php:3
+Stack trace:
+#0 /w/t.php(7): D->__destruct()
+#1 {main}
+  thrown in /w/t.php on line 3
+D2 dtor
+
+Fatal error: Uncaught Exception: Cannot rewind a generator that was already run in /w/t.php:3
+Stack trace:
+#0 [internal function]: D->__destruct()
+#1 {main}
+  thrown in /w/t.php on line 3
+
+[exit=255]
+### c07_nested_resume_in_dtor_during_iter.php end=UncaughtThrowable steps=220 err=Exception: Cannot rewind a generator that was already run
+=== c08_yield_in_finally_during_throw.php
+1
+fin1
+(2)
+fin x=(b)
+caught t
+false
+fe 1
+fin1
+fe 2
+fin x=NULL
+
+Fatal error: Uncaught Exception: t in /w/t.php:3
+Stack trace:
+#0 /w/t.php(9): g()
+#1 {main}
+  thrown in /w/t.php on line 3
+
+[exit=255]
+### c08_yield_in_finally_during_throw.php end=UncaughtThrowable steps=185 err=Exception: t

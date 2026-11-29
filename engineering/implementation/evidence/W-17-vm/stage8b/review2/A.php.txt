@@ -1,0 +1,235 @@
+=== a01_send_dtor_reentry.php
+got D0
+send -> (1)
+dtor 0
+got D1
+send -> (2)
+dtor 1
+got D2
+send -> (3)
+dtor 2
+  in dtor next: Error: Cannot resume an already running generator
+got D3
+send -> (4)
+true
+dtor 3
+
+[exit=0]
+=== a02_result_dtor_resumes_same.php
+  gen got (a) at 0
+dtor 0 ->   gen got (from-dtor-0) at 1
+D2
+  gen got (b) at 2
+dtor 2 -> Error: Cannot resume an already running generator
+dtor 1 ->   gen got (from-dtor-1) at 3
+D4
+  gen got NULL at 4
+dtor 4 -> Error: Cannot resume an already running generator
+dtor 3 ->   gen got (from-dtor-3) at 5
+dtor 5 -> Error: Cannot resume an already running generator
+D6
+  gen got (c) at 6
+dtor 6 -> Error: Cannot resume an already running generator
+end
+true
+dtor 7 -> NULL
+
+[exit=0]
+=== a03_throw_caught_yields.php
+(0)
+caught e1
+(after-catch-0)
+recv2 (s1)
+finally 0
+(1)
+caught e2
+(after-catch-1)
+finally 1
+
+Fatal error: Uncaught Exception: e3 in /p/a03_throw_caught_yields.php:16
+Stack trace:
+#0 {main}
+  thrown in /p/a03_throw_caught_yields.php on line 16
+
+[exit=255]
+=== a04_send_into_delegate_of_other.php
+(1)
+inner a=(direct-1)
+(2)
+(2)(1)
+inner b=(via-outer)
+(3)
+inner c=(direct-2)
+NULL
+false(iret)
+(3)
+outer r=iret
+(o1)
+
+Fatal error: Uncaught Exception: Cannot get return value of a generator that hasn't returned in /p/a04_send_into_delegate_of_other.php:15
+Stack trace:
+#0 /p/a04_send_into_delegate_of_other.php(15): Generator->getReturn()
+#1 {main}
+  thrown in /p/a04_send_into_delegate_of_other.php on line 15
+
+[exit=255]
+=== a05_running.php
+1: Cannot resume an already running generator
+2: Cannot resume an already running generator
+3: Cannot resume an already running generator
+4: Cannot resume an already running generator
+0=>1
+1=>2
+i1: Cannot resume an already running generator
+o 0=>10
+x=NULL
+i2: Cannot resume an already running generator
+o 1=>11
+o 0=>12
+i1: Cannot resume an already running generator
+10
+x=(S)
+i2: Cannot resume an already running generator
+(11)
+true
+
+[exit=0]
+=== a06_foreach_forms.php
+0 => 1
+k => 2
+0 => 3
+x => 4
+0 => 5
+1 => 6
+0 => 7
+0 => 8
+b returned B
+r 1
+r 2
+r 3
+after break: 4
+
+Fatal error: Uncaught Exception: Cannot rewind a generator that was already run in /p/a06_foreach_forms.php:13
+Stack trace:
+#0 {main}
+  thrown in /p/a06_foreach_forms.php on line 13
+
+[exit=255]
+=== a07_return_finally.php
+g1 0=>1
+f1
+g1 ret=(r1)
+f1
+NULL
+false
+g1 ret2=(r1)
+g2 0=>1
+f2
+g2 ret=(r2b)
+f2
+NULL
+false
+g2 ret2=(r2b)
+g3 0=>1
+f3
+g3 caught from finally
+f3
+g3 caught2 from finally
+g4 0=>1
+f4a
+g4 1=>in-finally
+f4b
+f4c
+g4 ret=(r4)
+f4a
+NULL
+true
+(in-finally)
+f4b
+f4c
+g4 ret2=(r4)
+
+[exit=0]
+=== a08_uncaught_trace_next.php
+
+Fatal error: Uncaught LogicException: boom in /p/a08_uncaught_trace_next.php:2
+Stack trace:
+#0 /p/a08_uncaught_trace_next.php(3): inner()
+#1 [internal function]: outer()
+#2 /p/a08_uncaught_trace_next.php(4): Generator->next()
+#3 /p/a08_uncaught_trace_next.php(5): drive(Object(Generator))
+#4 {main}
+  thrown in /p/a08_uncaught_trace_next.php on line 2
+
+[exit=255]
+=== a09_uncaught_trace_send.php
+
+Fatal error: Uncaught RuntimeException: sent v in /p/a09_uncaught_trace_send.php:2
+Stack trace:
+#0 [internal function]: g()
+#1 /p/a09_uncaught_trace_send.php(3): Generator->send('v')
+#2 /p/a09_uncaught_trace_send.php(6): f(Object(Generator))
+#3 {main}
+  thrown in /p/a09_uncaught_trace_send.php on line 2
+
+[exit=255]
+=== a10_uncaught_trace_foreach.php
+1
+2
+
+Fatal error: Uncaught Exception: in method gen in /p/a10_uncaught_trace_foreach.php:2
+Stack trace:
+#0 /p/a10_uncaught_trace_foreach.php(3): C->gen()
+#1 /p/a10_uncaught_trace_foreach.php(4): walk()
+#2 {main}
+  thrown in /p/a10_uncaught_trace_foreach.php on line 2
+
+[exit=255]
+=== a11_destruct_gen.php
+finally 1
+D1 dtor
+--
+finally 2
+D2 dtor
+--
+v=1
+finally 3
+D3 dtor
+--
+finally 4
+D4 dtor
+outer finally
+Do dtor
+--
+o v=1
+o v=2
+finally 4
+D4 dtor
+outer finally
+Do dtor
+end
+
+[exit=0]
+=== a12_kill_dtor_after_resume.php
+body 0 v0
+Dv0 dtor
+D0 dtor
+body 1 v1
+Dv1 dtor
+D1 dtor
+body 2 v2
+--
+v0
+Dv0 dtor
+D0 dtor
+1
+Dv1 dtor
+D1 dtor
+v2
+end
+Dv2 dtor
+D2 dtor
+D2 dtor
+Dv2 dtor
+
+[exit=0]

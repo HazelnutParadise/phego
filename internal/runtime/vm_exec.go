@@ -62,7 +62,16 @@ type vmFrame struct {
 	// unreceived marks a frame whose call passed too few arguments: its pc
 	// names the parameter that is missing, but no prologue Store has run.
 	unreceived bool
-	extra      []value // arguments beyond the declared parameters, for backtraces
+	// leaving marks a frame whose function has returned or is being
+	// unwound while its variables are released: PHP has already made the
+	// caller the current frame (zend_leave_helper), so a backtrace taken
+	// by a destructor does not show it.
+	leaving bool
+	// resumed marks a generator's frame that an instruction of the same
+	// loop resumed (stage 8B): the top resume of vmGenRun.resumes is the
+	// one it runs for, and leaving the frame goes on with that resume.
+	resumed bool
+	extra   []value // arguments beyond the declared parameters, for backtraces
 	// generator is the Generator object whose frame this is (stage 8), or
 	// nil: such a frame has storage of its own, outside the value, location
 	// and element stacks, and is pushed and taken off by the resumes.
@@ -73,11 +82,6 @@ type vmFrame struct {
 	// last.
 	argBase int
 	pend    []vmPending
-	// leaving marks a frame whose function has returned or is being
-	// unwound while its variables are released: PHP has already made the
-	// caller the current frame (zend_leave_helper), so a backtrace taken
-	// by a destructor does not show it.
-	leaving bool
 	// call is set for a frame CallPending entered with named arguments the
 	// variadic parameter collects, or with omitted parameters.
 	call *vmCallInfo
@@ -158,23 +162,24 @@ type vmState struct {
 	// it: writing an element through it throws.
 	typedHole     value
 	typedHoleProp *propertyInfo
+	// The flags sit together: vmState is allocated once per run, and
+	// padding between them would take it into Go's next size class.
+	//
 	// closureClass says the run registered the Closure class, throwables
 	// that it registered a class that implements Throwable: until then no
-	// object can be an exception.
-	closureClass bool
-	// generatorClass says the run registered Generator and the iterator
-	// interfaces; suspended that the run ended at a yield (stage 8).
-	generatorClass, suspended bool
+	// object can be an exception. generatorClass says the run registered
+	// Generator and the iterator interfaces; suspended that a nested run
+	// ended at a yield (stage 8).
+	// globalsKept says {main}'s variables were handed to the execution as
+	// its symbol table (keepGlobals). offsetValid and ended are described
+	// with offsetLast and end.
+	closureClass, throwables, generatorClass, suspended bool
+	globalsKept, offsetValid, ended                     bool
 	// atLine, when not zero, is the line warnAt reports.
 	atLine int
-	// genErr is the error of a resume genCurrent made itself (a
-	// ClosedGeneratorException thrown into a delegator), for genCur.
-	genErr error
-	// objIters are the run's iterations of Traversable objects: an
-	// iterator register names its slot (vmObjIter).
-	objIters     []vmObjIter
-	freeObjIters []int
-	throwables   bool
+	// gens holds the run's generator and Traversable state, allocated on
+	// first use (vmGenRun).
+	gens *vmGenRun
 	// traceFloor is the depth of the outermost frame a backtrace shows: 0,
 	// or the depth of a call PHP makes after the frames below are gone
 	// (the __toString of an uncaught exception).
@@ -182,9 +187,6 @@ type vmState struct {
 	// traceHeld are the objects the backtrace of the uncaught error holds
 	// (an owner each) until the error is reported.
 	traceHeld []value
-	// globalsKept says {main}'s variables were handed to the execution as
-	// its symbol table (keepGlobals).
-	globalsKept bool
 	// linking is the class whose declaration is being checked.
 	linking *class
 	steps   int64
@@ -194,15 +196,14 @@ type vmState struct {
 	scratch []byte
 	globals []Global
 	prelude []RunDiagnostic
-	end     completion
-	ended   bool
+	// end is how the run ended, once ended is set.
+	end completion
 
 	// offsetBuf holds the bytes of offsetLast, the string the last string
 	// offset write built, when offsetValid is set, so that a write
 	// extending it appends instead of copying (offsetString).
-	offsetBuf   strings.Builder
-	offsetLast  string
-	offsetValid bool
+	offsetBuf  strings.Builder
+	offsetLast string
 
 	// lastFile and lastLine locate diagnostics raised when no frame is
 	// active: the uncaught throwable reported after unwinding.
@@ -766,7 +767,7 @@ func (s *vmState) unwind() {
 		s.keepGlobals()
 	}
 	for len(s.frames) > 0 {
-		if err := s.pop(release); err != nil && release {
+		if err := s.popLeaving(release); err != nil && release {
 			release = false
 			s.stop(err)
 		}
@@ -1089,6 +1090,14 @@ func (s *vmState) tooFewArguments(argc int) error {
 // ret returns v (owned) from the top frame to its caller.
 func (s *vmState) ret(v value) error {
 	f := s.frames[len(s.frames)-1]
+	if f.resumed {
+		// The frame of a generator an instruction of this loop resumed:
+		// its resume goes on instead.
+		if s.genReturned(f, v) {
+			return errResumedOn
+		}
+		return errResumedStopped
+	}
 	dest := f.dest
 	f.ctor = false // the constructor completed
 	err := s.pop(true)

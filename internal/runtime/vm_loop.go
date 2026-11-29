@@ -781,6 +781,12 @@ func (s *vmState) loop() {
 			} else {
 				s.h.currentCalledScope = nil
 			}
+			if f.resumed {
+				// An instruction of this loop resumed it: raise goes on
+				// with that resume (vmResumedError).
+				rerr = s.genYielded(f)
+				goto raise
+			}
 			s.suspended, s.ended, s.end = true, true, completion{}
 			return
 		case bytecode.OpLeave:

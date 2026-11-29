@@ -61,6 +61,21 @@ jobs:
             after: HEAD
             bench: '^Benchmark(VMDispatch|VMFrames|VMLocals|ExecutionCall)$'
             files: ''
+          # W-17 stage 8B: generator resumes in the instruction loop against
+          # nested runs (main after stage 8), and code without generators
+          # against the same main. The generator benchmarks were added with
+          # the change and are copied into the before tree.
+          - name: vm-stage8b
+            before: b1372a1
+            after: HEAD
+            bench: '^Benchmark(VMGenerators|VMDispatch|VMFrames|VMLocals|ExecutionCall)$'
+            files: >-
+              internal/runtime/vm_bench_test.go
+              internal/runtime/testdata/vmbench/gen_foreach.php
+              internal/runtime/testdata/vmbench/gen_yield_from.php
+              internal/runtime/testdata/vmbench/gen_send.php
+              internal/runtime/testdata/vmbench/array_foreach.php
+              internal/runtime/testdata/vmbench/empty.php
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -150,5 +165,61 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: benchstat-generator-layout
+          path: ${{ runner.temp }}/benchstat
+          if-no-files-found: error
+
+  # W-17 stage 8B: BenchmarkVMGenerators against PHP 8.5.12 running the
+  # same files on the same runner (tools/php-vmbench.php, the pinned image
+  # of the runner's architecture, php -n), ten alternating rounds.
+  generators-vs-php:
+    name: generators-vs-php-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            image: php@sha256:35fd7ee3ab5af1ed1f23f6bb01a3464c10ad0bb813a020b29b770115b852d06f
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            image: php@sha256:add6a138b6bd07edd645088917c081579f6e0d52d3c4361aff9d9309e6ebf9d9
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install benchstat
+        run: go install golang.org/x/perf/cmd/benchstat@v0.0.0-20261009192801-be2c69fb417e
+      - name: Measure
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/benchstat"
+          mkdir -p "$out"
+          name="generators-vs-php-${{ matrix.arch }}"
+          { uname -a; nproc; grep -m1 'model name' /proc/cpuinfo || true; echo "commit $(git rev-parse HEAD)"; echo "image ${{ matrix.image }}"; } | tee "$out/$name.system.txt"
+          docker pull -q '${{ matrix.image }}'
+          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/runtime.test" ./internal/runtime
+          echo "# commit $(git rev-parse HEAD)" > "$out/$name.phego.txt"
+          echo "# ${{ matrix.image }} php -n tools/php-vmbench.php" > "$out/$name.php.txt"
+          procs=$(nproc)
+          for round in $(seq 10); do
+            (cd internal/runtime && "$RUNNER_TEMP/runtime.test" -test.run '^$' -test.bench '^BenchmarkVMGenerators$' -test.benchmem -test.count 1) >> "$out/$name.phego.txt"
+            for w in foreach:gen_foreach:2000 yieldfrom:gen_yield_from:2000 send:gen_send:2000 array:array_foreach:2000 empty:empty:1; do
+              IFS=: read -r sub file elems <<< "$w"
+              docker run --rm --network none -v "$PWD:/r:ro" '${{ matrix.image }}' php -n /r/tools/php-vmbench.php "/r/internal/runtime/testdata/vmbench/$file.php" "$sub" "$elems" "$procs" >> "$out/$name.php.txt"
+            done
+          done
+          # The PHP lines carry no goos, goarch, pkg or cpu keys.
+          "$(go env GOPATH)/bin/benchstat" -ignore goos,goarch,pkg,cpu "phego=$out/$name.phego.txt" "php=$out/$name.php.txt" | tee "$out/$name.benchstat.txt"
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchstat-generators-vs-php-${{ matrix.arch }}
           path: ${{ runner.temp }}/benchstat
           if-no-files-found: error

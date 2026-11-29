@@ -1,0 +1,669 @@
+=== p01_uncaught_trace.php
+v1
+
+Fatal error: Uncaught LogicException: boom in /w/t.php:2
+Stack trace:
+#0 /w/t.php(3): g()
+#1 /w/t.php(4): h()
+#2 {main}
+  thrown in /w/t.php on line 2
+
+[exit=255]
+### p01_uncaught_trace.php end=UncaughtThrowable steps=23 err=LogicException: boom
+=== p02_caught_trace_methods.php
+got 5
+#0 [internal function]: g()
+#1 /w/t.php(4): Generator->send(5)
+#2 {main}
+invalid
+#0 /w/t.php(7): d()
+#1 {main}
+v1
+#0 /w/t.php(7): d()
+#1 {main}
+v2
+#0 [internal function]: d()
+#1 /w/t.php(8): Generator->current()
+#2 {main}
+#0 [internal function]: d()
+#1 /w/t.php(8): Generator->next()
+#2 {main}
+#0 /w/t.php(10): inner()
+#1 [internal function]: outer()
+#2 /w/t.php(11): Generator->current()
+#3 {main}
+#0 /w/t.php(10): inner()
+#1 [internal function]: outer()
+#2 /w/t.php(11): Generator->send(1)
+#3 {main}
+#0 /w/t.php(10): inner()
+#1 /w/t.php(12): outer()
+#2 {main}
+#0 /w/t.php(10): inner()
+#1 /w/t.php(12): outer()
+#2 {main}
+#0 /w/t.php(10): inner()
+#1 [internal function]: outer()
+#2 /w/t.php(13): Generator->valid()
+#3 {main}
+
+[exit=0]
+### p02_caught_trace_methods.php end=Completed steps=260 err=<nil>
+=== p03_exit_in_gen.php
+v1
+~D1
+~D2
+~Dglobal
+
+[exit=3]
+### p03_exit_in_gen.php end=Exited steps=90 err=<nil>
+=== p04_exit_delegate_chain.php
+v1
+~Da
+~Db
+~Dc
+~V valid=
+Fatal error: Uncaught Error: Call to a member function valid() on null in /w/t.php:6
+Stack trace:
+#0 [internal function]: V->__destruct()
+#1 {main}
+  thrown in /w/t.php on line 6
+
+[exit=255]
+### p04_exit_delegate_chain.php end=UncaughtThrowable steps=108 err=Error: Call to a member function valid() on null
+=== p05_method_errors.php
+Error: Cannot resume an already running generator
+#0 /w/t.php(2): Generator->next()
+#1 [internal function]: g()
+#2 /w/t.php(4): Generator->current()
+#3 {main}
+#0 /w/t.php(2): Generator->send(1)
+#1 [internal function]: g()
+#2 /w/t.php(5): Generator->next()
+#3 {main}
+Cannot rewind a generator that was already run
+#0 /w/t.php(6): Generator->rewind()
+#1 {main}
+Cannot get return value of a generator that hasn't returned
+#0 /w/t.php(7): Generator->getReturn()
+#1 {main}
+#0 /w/t.php(8): Generator->throw(Object(Exception))
+#1 [internal function]: t()
+#2 /w/t.php(9): Generator->current()
+#3 {main}
+Cannot resume an already running generator
+#0 [internal function]: f()
+#1 /w/t.php(12): Generator->current()
+#2 {main}
+closed
+#0 {main}
+Cannot resume an already running generator
+#0 /w/t.php(15): Generator->valid()
+#1 [internal function]: vv()
+#2 /w/t.php(16): Generator->valid()
+#3 {main}
+k1
+0|1
+k2
+
+[exit=0]
+### p05_method_errors.php end=Completed steps=313 err=<nil>
+=== p06_named_args.php
+got 5
+caught named
+Error: Unknown named parameter $nope
+Generator::send() expects exactly 1 argument, 0 given
+got 9
+got 10
+got 11
+got 12
+Generator::throw(): Argument #1 ($exception) must be of type Throwable, string given
+#0 /w/t.php(13): Generator->throw('notthrowable')
+#1 {main}
+
+[exit=0]
+### p06_named_args.php end=Completed steps=229 err=<nil>
+=== p07_dtor_resumes.php
+other 0
+loop
+~R before
+other 1
+~R after 1
+loop
+~R before
+other 2
+~R after 2
+loop
+h1
+~S
+o2 1
+o2 2
+h2
+s1
+~Q
+Q: Cannot resume an already running generator
+s2
+
+[exit=0]
+### p07_dtor_resumes.php end=Completed steps=248 err=<nil>
+=== p08_dtor_throws.php
+loop
+~T1
+caught dtor1
+~T2
+caught dtor2 2
+invalid
+~T3
+caught dtor3
+valid
+m got
+2
+~T5
+caught dtor5
+end
+~T4
+
+Fatal error: Uncaught Exception: dtor4 in /w/t.php:2
+Stack trace:
+#0 [internal function]: T->__destruct()
+#1 {main}
+  thrown in /w/t.php on line 2
+
+[exit=255]
+### p08_dtor_throws.php end=UncaughtThrowable steps=324 err=Exception: dtor4
+=== p09_discard_in_foreach.php
+v1
+nulled
+v2
+nulled
+v3
+nulled
+fin
+~D
+after
+w1
+w2
+fin
+~D
+after2
+s1
+self nulled
+s2
+end
+after3
+
+[exit=0]
+### p09_discard_in_foreach.php end=Completed steps=156 err=<nil>
+=== p10_gen_in_gen.php
+a got b1
+1
+main 0=>10
+b resume
+b: Cannot resume an already running generator
+#0 /w/t.php(2): Generator->next()
+#1 [internal function]: b()
+#2 /w/t.php(3): Generator->next()
+#3 /w/t.php(5): a()
+#4 {main}
+a got 2
+main 1=>2
+main 1=>11
+
+[exit=0]
+### p10_gen_in_gen.php end=Completed steps=134 err=<nil>
+=== p11_tostring_magic.php
+caught from gen
+#0 /w/t.php(3): g()
+#1 /w/t.php(4): S->__toString()
+#2 {main}
+6 6
+call 1
+call 2
+foo
+-1
+caught ts
+#0 /w/t.php(10): E->{closure:E::__toString():10}()
+#1 /w/t.php(11): E->__toString()
+#2 {main}
+
+[exit=0]
+### p11_tostring_magic.php end=Completed steps=263 err=<nil>
+=== p12_byref.php
+10,20,30,
+x=4
+y=1
+
+[exit=0]
+### p12_byref.php end=Completed steps=173 err=<nil>
+=== p13_yieldfrom_tree.php
+1
+1
+2 2
+inner fin
+m2 caught inner fail
+m1 caught Generator yielded from aborted, no return value available
+m1-after m2-after
+m1 fin
+null
+top 0=>1
+top 1=>2
+inner fin
+t caught inner fail
+top 0=>t-after
+t fin
+5
+1
+r=2
+1
+r2=2
+m2 fin
+
+[exit=0]
+### p13_yieldfrom_tree.php end=Completed steps=343 err=<nil>
+=== p14_finally_force_close.php
+fin
+Error: Cannot yield from finally in a force-closed generator
+next
+hfin
+caught hfinex
+k1
+k2
+done
+
+[exit=0]
+### p14_finally_force_close.php end=Completed steps=92 err=<nil>
+=== p15_exceptions_through.php
+v1
+g caught in
+gfin
+main caught rethrown prev in
+d caught
+99
+5
+n0
+caught bottom trace lines 51
+
+[exit=0]
+### p15_exceptions_through.php end=Completed steps=1302 err=<nil>
+=== p16_deep.php
+caught deep throw 4001
+caught chain throw 4001
+fin 0
+fin 1000
+fin 2000
+fin 3000
+fin 4000
+broke
+exited
+
+[exit=0]
+### p16_deep.php end=Exited steps=284189 err=<nil>
+=== p17_send_into_delegate.php
+1
+inner got A
+2
+inner got B
+outer r=ret
+3
+outer got C
+null
+nv
+inner got first
+2
+0
+inner got 
+1
+
+[exit=0]
+### p17_send_into_delegate.php end=Completed steps=170 err=<nil>
+=== p18_exit_in_method_resume.php
+before exit
+~D1
+~V valid n
+~D2
+
+[exit=0]
+### p18_exit_in_method_resume.php end=Exited steps=87 err=<nil>
+=== p19_fatal_in_gen.php
+v1
+fin
+~D
+
+Fatal error: Uncaught Error: Call to undefined function undefined_fn() in /w/t.php:3
+Stack trace:
+#0 /w/t.php(4): g()
+#1 {main}
+  thrown in /w/t.php on line 3
+
+[exit=255]
+### p19_fatal_in_gen.php end=UncaughtThrowable steps=27 err=Error: Call to undefined function undefined_fn()
+=== p20_return_finally_throw.php
+v1
+fin
+caught finex
+Cannot get return value of a generator that hasn't returned
+7
+sent
+
+[exit=0]
+### p20_return_finally_throw.php end=Completed steps=117 err=<nil>
+=== p21_iteragg_and_gen_mix.php
+A1
+A2
+0=>1
+1=>2
+0=>0
+1=>10
+2
+11
+12
+
+[exit=0]
+### p21_iteragg_and_gen_mix.php end=Completed steps=223 err=<nil>
+=== p22_throw_uncaught_dtor_order.php
+v1
+~Di
+ofin
+~Do
+~Dc
+
+Fatal error: Uncaught Exception: x in /w/t.php:3
+Stack trace:
+#0 /w/t.php(4): inner()
+#1 /w/t.php(5): outer()
+#2 /w/t.php(6): caller()
+#3 {main}
+  thrown in /w/t.php on line 3
+
+[exit=255]
+### p22_throw_uncaught_dtor_order.php end=UncaughtThrowable steps=101 err=Exception: x
+=== q01_exit_dtor_throws.php
+v1
+~Ta
+b caught dtora
+v2
+bfin
+after
+
+[exit=0]
+### q01_exit_dtor_throws.php end=Completed steps=87 err=<nil>
+=== q02_exit_direct_dtor_throws.php
+v1
+~Ta
+main caught dtora
+after
+
+[exit=0]
+### q02_exit_direct_dtor_throws.php end=Completed steps=68 err=<nil>
+=== q03_named_method_errors.php
+#0 /w/t.php(2): Generator->send(1)
+#1 [internal function]: g()
+#2 /w/t.php(4): Generator->current()
+#3 {main}
+#0 /w/t.php(3): Generator->throw(Object(Exception))
+#1 [internal function]: g()
+#2 /w/t.php(4): Generator->current()
+#3 {main}
+#0 /w/t.php(6): Generator->rewind()
+#1 {main}
+#0 /w/t.php(8): Generator->getReturn()
+#1 {main}
+
+[exit=0]
+### q03_named_method_errors.php end=Completed steps=120 err=<nil>
+=== q04_dtor_exit_during_resume.php
+loop
+~X
+inner start
+x1
+inner exits
+
+[exit=7]
+### q04_dtor_exit_during_resume.php end=Exited steps=39 err=<nil>
+=== q05_tostring_exit.php
+bye
+~D
+
+[exit=0]
+### q05_tostring_exit.php end=Exited steps=29 err=<nil>
+=== q06_leaf_calls_itself.php
+v1
+l: Cannot resume an already running generator
+#0 /w/t.php(2): Generator->next()
+#1 /w/t.php(4): leaf()
+#2 /w/t.php(6): outer()
+#3 {main}
+o: Cannot resume an already running generator
+#0 /w/t.php(3): Generator->next()
+#1 /w/t.php(4): leaf()
+#2 /w/t.php(6): outer()
+#3 {main}
+v2
+
+[exit=0]
+### q06_leaf_calls_itself.php end=Completed steps=98 err=<nil>
+=== q07_exit_in_throw_resume.php
+caught, exiting
+~D
+
+[exit=8]
+### q07_exit_in_throw_resume.php end=Exited steps=38 err=<nil>
+=== q08_iterator_throws_in_yf.php
+rewind
+0=>0
+1=>1
+g caught it next
+0=>after
+rewind
+h0
+h1
+main caught it next
+#0 /w/t.php(6): It->next()
+#1 /w/t.php(7): h()
+#2 {main}
+
+[exit=0]
+### q08_iterator_throws_in_yf.php end=Completed steps=209 err=<nil>
+=== q09_uncaught_in_delegate_trace.php
+
+Fatal error: Uncaught Exception: uncaught inner in /w/t.php:2
+Stack trace:
+#0 /w/t.php(3): inner()
+#1 [internal function]: outer()
+#2 /w/t.php(4): Generator->send(1)
+#3 /w/t.php(5): run()
+#4 {main}
+  thrown in /w/t.php on line 2
+
+[exit=255]
+### q09_uncaught_in_delegate_trace.php end=UncaughtThrowable steps=28 err=Exception: uncaught inner
+=== q10_nested_foreach_same_gen_throw.php
+11
+12
+caught inner
+2
+y1
+send h got S
+2
+gfin
+
+[exit=0]
+### q10_nested_foreach_same_gen_throw.php end=Completed steps=131 err=<nil>
+=== q11_return_value_owner.php
+v1
+~Dlocal
+o got ret
+~Dret
+o nulled
+v2
+--
+~Dlocal
+ret
+~Dret
+end
+s got sent
+~Dy1
+y2
+~Dsent
+~Dy2
+end2
+
+[exit=0]
+### q11_return_value_owner.php end=Completed steps=265 err=<nil>
+=== q12_finally_yield_resume.php
+v1
+f1
+v3
+f2
+2
+h9
+after fin yield
+caught t
+k1
+kf1
+end
+
+[exit=0]
+### q12_finally_yield_resume.php end=Completed steps=120 err=<nil>
+=== r01_yf_iter_trace.php
+#0 /w/t.php(4): It->current()
+#1 /w/t.php(5): g()
+#2 {main}
+v0
+#0 /w/t.php(4): It->current()
+#1 /w/t.php(5): g()
+#2 {main}
+v1
+#0 /w/t.php(4): It->current()
+#1 [internal function]: g()
+#2 /w/t.php(6): Generator->current()
+#3 {main}
+#0 /w/t.php(4): It->current()
+#1 [internal function]: g()
+#2 /w/t.php(6): Generator->next()
+#3 {main}
+
+[exit=0]
+### r01_yf_iter_trace.php end=Completed steps=161 err=<nil>
+=== r02_yf_iter_valid_current_throw.php
+c:0
+g caught cur
+c:end
+k:0
+g caught key
+k:end
+v:0
+g caught valid
+v:end
+
+[exit=0]
+### r02_yf_iter_valid_current_throw.php end=Completed steps=448 err=<nil>
+=== s01_called_scope.php
+COMPILE FAILED
+=== t01_yf_errors_trace.php
+Generator passed to yield from was aborted without proper return and is unable to continue
+#0 [internal function]: a()
+#1 /w/t.php(7): Generator->current()
+#2 {main}
+Impossible to yield from the Generator being currently run
+#0 [internal function]: selfyf()
+#1 /w/t.php(10): Generator->next()
+#2 {main}
+Can use "yield from" only with arrays and Traversables
+#0 /w/t.php(12): bad()
+#1 {main}
+
+[exit=0]
+### t01_yf_errors_trace.php end=Completed steps=124 err=<nil>
+=== t02_throw_into_array_yf.php
+~D2
+caught into array yf
+~D1
+x
+end
+
+[exit=0]
+### t02_throw_into_array_yf.php end=Completed steps=93 err=<nil>
+=== t03_rewind_trace.php
+#0 /w/t.php(3): g()
+#1 {main}
+#0 /w/t.php(3): g()
+#1 {main}
+#0 /w/t.php(4): g()
+#1 [internal function]: o()
+#2 /w/t.php(5): Generator->send(3)
+#3 {main}
+#0 /w/t.php(4): g()
+#1 [internal function]: o()
+#2 /w/t.php(5): Generator->send(3)
+#3 {main}
+#0 /w/t.php(4): g()
+#1 /w/t.php(6): o()
+#2 {main}
+#0 /w/t.php(4): g()
+#1 /w/t.php(6): o()
+#2 {main}
+
+[exit=0]
+### t03_rewind_trace.php end=Completed steps=114 err=<nil>
+=== t04_running_via_dtor.php
+vK
+~K
+v2
+
+[exit=0]
+### t04_running_via_dtor.php end=Completed steps=62 err=<nil>
+=== t05_send_trace_root.php
+#0 /w/t.php(3): leaf()
+#1 /w/t.php(4): mid()
+#2 [internal function]: root()
+#3 /w/t.php(6): Generator->send('S')
+#4 {main}
+leaf S
+#0 /w/t.php(3): leaf()
+#1 /w/t.php(4): mid()
+#2 [internal function]: root()
+#3 /w/t.php(6): Generator->send('S')
+#4 {main}
+
+[exit=0]
+### t05_send_trace_root.php end=Completed steps=66 err=<nil>
+=== throw_dtor.php
+g: 1
+after throw: ~It
+other: other caught into other
+2
+g caught into g
+3
+end
+
+[exit=0]
+### throw_dtor.php end=Completed steps=111 err=<nil>
+=== u01_throwin_values_dtor_exit.php
+caught
+gfin
+main fin
+after
+~X exits
+
+[exit=9]
+### u01_throwin_values_dtor_exit.php end=Exited steps=59 err=<nil>
+=== u02_throwin_values_dtor_fatal.php
+caught e
+gfin
+~X
+main caught Call to undefined function nope()
+after
+
+[exit=0]
+### u02_throwin_values_dtor_fatal.php end=Completed steps=69 err=<nil>
+=== u03_throwin_values_dtor_resumes.php
+g caught thrown in prev none
+~X
+other now 2
+main caught from dtor
+after
+other fin
+
+[exit=0]
+### u03_throwin_values_dtor_resumes.php end=Completed steps=119 err=<nil>
