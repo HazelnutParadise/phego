@@ -78,10 +78,12 @@ jobs:
           # W-17 stage 8B: generator resumes in the instruction loop against
           # nested runs (main after stage 8), and code without generators
           # against the same main. The generator benchmarks were added with
-          # the change and are copied into the before tree.
+          # the change and are copied into the before tree. The after side
+          # is the commit the stage measured: the benchmark file of a later
+          # stage no longer builds on the tree before stage 8B.
           - name: vm-stage8b
             before: b1372a1
-            after: HEAD
+            after: 2d6187d
             bench: '^Benchmark(VMGenerators|VMDispatch|VMFrames|VMLocals|ExecutionCall)$'
             files: >-
               internal/runtime/vm_bench_test.go
