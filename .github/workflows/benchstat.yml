@@ -15,6 +15,14 @@ on:
         description: Run only the W-17 stage 9 jobs (workloads-vs-php, stage9-pair)
         type: boolean
         default: false
+      before:
+        description: stage9-pair, the commit to compare against (default main before the stage)
+        type: string
+        default: 3d63409
+      after:
+        description: stage9-pair, the commit to measure (default the dispatched ref)
+        type: string
+        default: HEAD
 
 permissions:
   contents: read
@@ -307,11 +315,14 @@ jobs:
       - name: Install benchstat
         run: go install golang.org/x/perf/cmd/benchstat@v0.0.0-20261009192801-be2c69fb417e
       - name: Compare
+        env:
+          BEFORE: ${{ inputs.before || '3d63409' }}
+          AFTER: ${{ inputs.after || 'HEAD' }}
         run: |
           set -euo pipefail
           name="stage9-pair-${{ matrix.arch }}"
-          { uname -a; nproc; grep -m1 'model name' /proc/cpuinfo || true; echo "commit $(git rev-parse HEAD)"; } | tee "$RUNNER_TEMP/system.txt"
-          tools/benchstat-pair.sh "$name" 3d63409 HEAD '^Benchmark(VMWorkloads|VMGenerators|VMDispatch|VMFrames|VMLocals|ExecutionCall)$' 10 "$RUNNER_TEMP/benchstat" \
+          { uname -a; nproc; grep -m1 'model name' /proc/cpuinfo || true; echo "commit $(git rev-parse HEAD)"; echo "pair $BEFORE $AFTER"; } | tee "$RUNNER_TEMP/system.txt"
+          tools/benchstat-pair.sh "$name" "$BEFORE" "$AFTER" '^Benchmark(VMWorkloads|VMGenerators|VMDispatch|VMFrames|VMLocals|ExecutionCall)$' 10 "$RUNNER_TEMP/benchstat" \
             internal/runtime/vm_workloads_bench_test.go \
             internal/runtime/testdata/vmbench/workloads.json \
             internal/runtime/testdata/vmbench/w_arith.php \
