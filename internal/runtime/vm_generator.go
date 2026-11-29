@@ -450,6 +450,14 @@ func (s *vmState) genResumeNext(r *vmResumeState, out *completion) (bool, error)
 	og, g := r.og, r.g
 	var err error
 	if out == nil {
+		if genPlain(og) && (s.gens == nil || s.gens.genErr == nil) {
+			// A generator that yields from nothing: genCur is the
+			// generator itself and makes no resume, so it runs, as its own
+			// delegator, which has no do-init flag.
+			r.g, r.delegator = og, og
+			og.atFirst = false
+			return true, nil
+		}
 		if g, err = s.genCur(og); err != nil {
 			return false, err
 		}
@@ -920,24 +928,17 @@ func (s *vmState) genResumeIn(r *vmResume, init bool) error {
 		return s.internal("a resume that is not the innermost one")
 	}
 	r.init, r.done = init, false
-	if g := r.og.gen; genPlain(g) && gr.genErr == nil {
-		// genResumeNext's first step for a generator that yields from
-		// nothing: genCur is the generator itself and makes no resume, so
-		// it runs, as its own delegator, which has no do-init flag.
-		r.st = vmResumeState{og: g, g: g, delegator: g}
-		g.atFirst = false
-	} else {
-		r.st = vmResumeState{og: g}
-		run, err := s.genResumeNext(&r.st, nil)
-		if err != nil {
-			return err
+	g := r.og.gen
+	r.st = vmResumeState{og: g}
+	run, err := s.genResumeNext(&r.st, nil)
+	if err != nil {
+		return err
+	}
+	if !run {
+		if init {
+			g.atFirst = true
 		}
-		if !run {
-			if init {
-				g.atFirst = true
-			}
-			return nil
-		}
+		return nil
 	}
 	fetched, err := s.genEnter(r)
 	if err != nil {
@@ -1030,7 +1031,7 @@ func (s *vmState) genLeft(gf *vmFrame, out *completion) (int, error) {
 	}
 	s.nesting--
 	s.throwing = r.throwing
-	if out == &vmYielded && r.st.g == r.st.og && gf.code[gf.pc].op != bytecode.OpYieldFrom {
+	if out == &vmYielded && genYieldedOwn(r, gf) {
 		// genResumeNext after a generator that the resume was made for
 		// yielded a value of its own: the resume is over.
 		r.done = true
@@ -1056,6 +1057,14 @@ func (s *vmState) genLeft(gf *vmFrame, out *completion) (int, error) {
 	return vmResumeDone, nil
 }
 
+// genYieldedOwn reports that generator frame gf of resume r, which just
+// yielded, belongs to the generator the resume was made for and yielded a
+// value of its own, not one of a yield from: genResumeNext would end the
+// resume there.
+func genYieldedOwn(r *vmResume, gf *vmFrame) bool {
+	return r.st.g == r.st.og && gf.code[gf.pc].op != bytecode.OpYieldFrom
+}
+
 // genYielded and genReturned go on with the top resume after generator
 // frame gf, the top frame, yielded (it is already off the stack) or
 // returned v (owned). genReturned reports, like raise, whether the loop
@@ -1070,7 +1079,7 @@ func (s *vmState) genLeft(gf *vmFrame, out *completion) (int, error) {
 func (s *vmState) genYielded(gf *vmFrame) error {
 	gr := s.gens
 	if r := gr.resumes[len(gr.resumes)-1]; r.kind == vmResumeMethod && r.phase == 2 {
-		if g := r.st.g; g.frame == gf && g == r.st.og && g.from == nil && gr.genErr == nil && gf.code[gf.pc].op != bytecode.OpYieldFrom {
+		if g := r.st.g; g.frame == gf && g.from == nil && gr.genErr == nil && genYieldedOwn(r, gf) {
 			// next, send or throw on a generator that yields from
 			// nothing yielded: genLeft's resume is over, and the call
 			// finishes as genCallResumed finishes it, without looking
