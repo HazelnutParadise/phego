@@ -857,6 +857,13 @@ func isResumed(err error) bool {
 	return ok
 }
 
+// genPlain reports a generator whose resume genResumeNext starts without a
+// step of its own: it yields from no generator, has a frame, is not
+// running and has no do-init flag.
+func genPlain(g *vmGenerator) bool {
+	return g.from == nil && g.frame != nil && !g.running && !g.doInit
+}
+
 // genNeedsInit reports a generator that zend_generator_ensure_initialized
 // runs to its first yield.
 func genNeedsInit(g *vmGenerator) bool {
@@ -908,20 +915,29 @@ const (
 // over without a frame to run, errResumed when the generator's frame is on
 // the stack, or the resume's error.
 func (s *vmState) genResumeIn(r *vmResume, init bool) error {
-	if gr := s.gens; gr.resumes[len(gr.resumes)-1] != r {
+	gr := s.gens
+	if gr.resumes[len(gr.resumes)-1] != r {
 		return s.internal("a resume that is not the innermost one")
 	}
-	r.st = vmResumeState{og: r.og.gen}
 	r.init, r.done = init, false
-	run, err := s.genResumeNext(&r.st, nil)
-	if err != nil {
-		return err
-	}
-	if !run {
-		if init {
-			r.og.gen.atFirst = true
+	if g := r.og.gen; genPlain(g) && gr.genErr == nil {
+		// genResumeNext's first step for a generator that yields from
+		// nothing: genCur is the generator itself and makes no resume, so
+		// it runs, as its own delegator, which has no do-init flag.
+		r.st = vmResumeState{og: g, g: g, delegator: g}
+		g.atFirst = false
+	} else {
+		r.st = vmResumeState{og: g}
+		run, err := s.genResumeNext(&r.st, nil)
+		if err != nil {
+			return err
 		}
-		return nil
+		if !run {
+			if init {
+				g.atFirst = true
+			}
+			return nil
+		}
 	}
 	fetched, err := s.genEnter(r)
 	if err != nil {
@@ -1014,6 +1030,15 @@ func (s *vmState) genLeft(gf *vmFrame, out *completion) (int, error) {
 	}
 	s.nesting--
 	s.throwing = r.throwing
+	if out == &vmYielded && r.st.g == r.st.og && gf.code[gf.pc].op != bytecode.OpYieldFrom {
+		// genResumeNext after a generator that the resume was made for
+		// yielded a value of its own: the resume is over.
+		r.done = true
+		if r.init {
+			r.og.gen.atFirst = true
+		}
+		return vmResumeDone, nil
+	}
 	run, err := s.genResumeNext(&r.st, out)
 	fetched := false
 	if err == nil && run {
@@ -1043,6 +1068,22 @@ func (s *vmState) genLeft(gf *vmFrame, out *completion) (int, error) {
 //
 //go:noinline
 func (s *vmState) genYielded(gf *vmFrame) error {
+	gr := s.gens
+	if r := gr.resumes[len(gr.resumes)-1]; r.kind == vmResumeMethod && r.phase == 2 {
+		if g := r.st.g; g.frame == gf && g == r.st.og && g.from == nil && gr.genErr == nil && gf.code[gf.pc].op != bytecode.OpYieldFrom {
+			// next, send or throw on a generator that yields from
+			// nothing yielded: genLeft's resume is over, and the call
+			// finishes as genCallResumed finishes it, without looking
+			// the record and the result up again.
+			s.genPop(g, nil, r.base, false)
+			s.nesting--
+			s.throwing = r.throwing
+			if s.genMethodYielded(r, g) {
+				return errResumedOn
+			}
+			return errResumedStopped
+		}
+	}
 	ok := false
 	switch act, err := s.genLeft(gf, nil); act {
 	case vmResumeFailed:
@@ -1056,6 +1097,34 @@ func (s *vmState) genYielded(gf *vmFrame) error {
 		return errResumedOn
 	}
 	return errResumedStopped
+}
+
+// genMethodYielded is genFinish for record r of next, send or throw after
+// generator g, which yields from nothing, yielded: the result is null for
+// next and the value g yielded otherwise (genMethodResult), and the
+// CallPending finishes (genCallDone).
+func (s *vmState) genMethodYielded(r *vmResume, g *vmGenerator) bool {
+	f := s.frames[len(s.frames)-1]
+	n := len(s.calls)
+	if f != r.caller || n == 0 || s.calls[n-1].depth != len(s.frames) {
+		return s.raise(s.internal("a method of Generator finished without its pending call"))
+	}
+	pc := f.pc
+	in := &f.code[pc]
+	out := nullValue()
+	if r.native != genNext {
+		out = genCopyOut(g.value)
+	}
+	if err := s.genCallDone(f, &s.calls[n-1], in, r, out); err != nil {
+		if isResumed(err) {
+			return s.genStartPending()
+		}
+		return s.raise(err)
+	}
+	if s.stopped() {
+		return false
+	}
+	return s.genAdvance(f, in, pc+1)
 }
 
 //go:noinline
