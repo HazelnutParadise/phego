@@ -143,6 +143,9 @@ func unwindKey(fn *vmFunction, byReg [][]vmRange, r uint32, pc int32) uint64 {
 // otherwise a handler of the frame takes over and the registers of live,
 // which it still uses, are kept.
 func (s *vmState) releaseUnwound(f *vmFrame, live []uint32, all bool, keep func(error)) {
+	if all && !s.holdsUnwound(f) {
+		return
+	}
 	fn := f.fn
 	pc := f.pc
 	depth := len(s.frames)

@@ -661,9 +661,9 @@ func (s *vmState) releaseWindow(f *vmFrame) {
 }
 
 // holdsUnwound reports whether releaseUnwound has anything to release when
-// the top frame f ends: a register holding a composite value, or a call
-// the frame started and did not make. A frame that returns normally from
-// scalar work has neither.
+// the top frame f ends (all): a register holding a composite value, or a
+// call the frame started and did not make. A frame that returns normally
+// from scalar work has neither.
 func (s *vmState) holdsUnwound(f *vmFrame) bool {
 	if n := len(s.calls); n > 0 && s.calls[n-1].depth >= len(s.frames) {
 		return true
@@ -689,9 +689,7 @@ func (s *vmState) pop(release bool) error {
 	// frame has none left). Then PHP makes the caller the current frame
 	// and frees the variables (zend_leave_helper).
 	if release {
-		if s.holdsUnwound(f) {
-			s.releaseUnwound(f, nil, true, keep)
-		}
+		s.releaseUnwound(f, nil, true, keep)
 		s.releaseArgs(f, keep)
 	} else if len(s.calls) > 0 {
 		_ = s.dropCalls(len(s.frames))

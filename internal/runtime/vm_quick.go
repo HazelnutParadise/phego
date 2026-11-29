@@ -121,7 +121,7 @@ func (f *vmFunction) quicken() {
 			// The operands' Load and Const directly before the Binary, in
 			// either order: neither reads what the other writes.
 			for range 2 {
-				if q.c == in.c && killed(in, in.c) {
+				if modes>>2&3 == 0 && q.c == in.c && killed(in, in.c) {
 					if m, idx, ok := source(start-1, in.c); ok {
 						modes |= m << 2
 						q.c = idx | in.c<<16

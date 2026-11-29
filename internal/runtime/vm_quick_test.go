@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/HazelnutParadise/phego/internal/bytecode"
 )
 
 // unquickened is a copy of p whose loop dispatches the format's
@@ -53,21 +56,26 @@ function run() { $i = 1; $o = mk(1); $x = $o->n + $i; echo "a\n"; $o = $i + $x; 
 }
 
 // TestVMQuickenedMatchesPlain runs each program with and without quickened
-// instructions under every step limit up to its length, and with
-// cancellation observed at every poll: the end, the output, the returned
-// value and the step count must be the same (REQ-001, REQ-025, REQ-026).
+// instructions: unlimited, under every step limit up to its length (the
+// workload programs, tens of thousands of steps long, under 700 evenly
+// spaced limits) and with a context cancelled from the start. The end, the
+// output, the returned value and the step count must be the same (REQ-001,
+// REQ-025, REQ-026).
 func TestVMQuickenedMatchesPlain(t *testing.T) {
-	type prog struct{ name, src string }
+	type prog struct {
+		name, src string
+		every     bool // every step limit, not a sample
+	}
 	var progs []prog
 	for _, p := range quickPrograms {
-		progs = append(progs, prog{p.name, p.src})
+		progs = append(progs, prog{p.name, p.src, true})
 	}
 	for _, w := range loadVMWorkloads(t) {
 		src, err := os.ReadFile(filepath.Join("testdata", "vmbench", w.File))
 		if err != nil {
 			t.Fatal(err)
 		}
-		progs = append(progs, prog{"workload_" + w.Name, string(src)})
+		progs = append(progs, prog{"workload_" + w.Name, string(src), false})
 	}
 	total := 0
 	for _, pr := range progs {
@@ -84,7 +92,7 @@ func TestVMQuickenedMatchesPlain(t *testing.T) {
 			}
 			limits := int(full.Steps) + 2
 			stride := 1
-			if limits > 700 {
+			if !pr.every && limits > 700 {
 				stride = limits/700 + 1
 			}
 			for limit := 1; limit <= limits; limit += stride {
@@ -106,5 +114,114 @@ func TestVMQuickenedMatchesPlain(t *testing.T) {
 	}
 	if total == 0 {
 		t.Fatal("no program has a quickened instruction")
+	}
+}
+
+// cancelAfter is an output writer that cancels a context during its n-th
+// write: the run sees the cancellation at its next poll.
+type cancelAfter struct {
+	n      int
+	cancel context.CancelFunc
+	out    []byte
+}
+
+func (c *cancelAfter) Write(p []byte) (int, error) {
+	c.out = append(c.out, p...)
+	if c.n--; c.n == 0 {
+		c.cancel()
+	}
+	return len(p), nil
+}
+
+// TestVMQuickenedCancelledMidRun cancels a run from inside each of its
+// writes in turn. The loops end in a backward Branch that a quickened
+// sequence runs, so the poll of that Branch is the one that has to see the
+// cancellation, at the same step as the plain Branch (REQ-026).
+func TestVMQuickenedCancelledMidRun(t *testing.T) {
+	const src = `<?php function run() { $i = 0; $s = 0; do { $s = $s + $i; echo $i, ","; $i = $i + 1; } while ($i < 12); $j = 0; do { echo "j"; $j++; } while ($j != 6); return $s; } echo run();`
+	quick := phpProgram(t, src)
+	plain := unquickened(quick)
+	if quickenedCount(quick) == 0 {
+		t.Fatal("the program has no quickened instruction")
+	}
+	run := func(p *Program, n int) string {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		w := &cancelAfter{n: n, cancel: cancel}
+		cfg := vmConfig(t, 64)
+		cfg.Context, cfg.Output = ctx, w
+		r := p.Run(cfg)
+		return fmt.Sprintf("end=%v steps=%d err=%v out=%q", r.End, r.Steps, r.Err, w.out)
+	}
+	cancelled := 0
+	for n := 1; n <= 40; n++ {
+		got, want := run(quick, n), run(plain, n)
+		if got != want {
+			t.Fatalf("cancelled in write %d\nquick: %s\nplain: %s", n, got, want)
+		}
+		if strings.Contains(want, "end=Cancel") {
+			cancelled++
+		}
+	}
+	if cancelled < 20 {
+		t.Fatalf("only %d of 40 runs ended cancelled", cancelled)
+	}
+}
+
+// TestVMQuickBinaryMatchesFastBinary checks the two copies of the integer
+// operations against each other: for every operation a sequence may run and
+// operands around the overflow and division edges, the quickened sequence
+// either gives up or computes what fastBinary computes (REQ-001).
+func TestVMQuickBinaryMatchesFastBinary(t *testing.T) {
+	edges := []int64{0, 1, -1, 2, -2, 3, 7, 46341, -46341, 3037000499, 3037000500, 1<<31 - 1, -1 << 31, 1 << 31, 1<<62 + 5, 1<<63 - 1, -1 << 63, -1<<63 + 1}
+	ops := []bytecode.BinaryOp{bytecode.Add, bytecode.Subtract, bytecode.Multiply, bytecode.Modulo, bytecode.BitAnd, bytecode.BitOr, bytecode.BitXor,
+		bytecode.Less, bytecode.LessOrEqual, bytecode.Equal, bytecode.NotEqual, bytecode.Identical, bytecode.NotIdentical}
+	for _, width := range []int{64, 32} {
+		h, err := newHeap(width)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &vmState{h: h, next: 1 << 40}
+		for _, op := range ops {
+			if !quickBinaryOp(op) {
+				t.Fatalf("operation %d is not quickened", op)
+			}
+			for _, i := range edges {
+				for _, j := range edges {
+					if !h.inRange(i) || !h.inRange(j) {
+						continue
+					}
+					f := &vmFrame{regs: []value{{kind: valueInt, integer: i}, {kind: valueInt, integer: j}, {}}}
+					q := &vmInstr{op: opQuickBinary, aux: uint16(op), a: 2, b: 0, c: 1, nkill: 2 << 8}
+					want, fast := s.fastBinary(op, f.regs[0], f.regs[1])
+					_, ok, _ := s.quickBinary(f, q, 0)
+					if ok != fast {
+						t.Fatalf("width %d op %d (%d, %d): quick ok=%v, fast ok=%v", width, op, i, j, ok, fast)
+					}
+					if ok && f.regs[2] != want {
+						t.Fatalf("width %d op %d (%d, %d): quick %+v, fast %+v", width, op, i, j, f.regs[2], want)
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestVMFusedCandidateIsDispatched keeps the superinstruction benchmark
+// candidate honest: the loop must reach its fused instruction.
+func TestVMFusedCandidateIsDispatched(t *testing.T) {
+	a := newAsm(t, 64)
+	vmWorkloads[1].build(a) // branch
+	p := fusedProgram(a.program())
+	fused := 0
+	for i := range p.funcs {
+		for _, in := range p.funcs[i].quick {
+			if in.op == opFusedCompareBranch {
+				fused++
+			}
+		}
+	}
+	if fused == 0 {
+		t.Fatal("the loop of the fused candidate dispatches no fused instruction")
 	}
 }
