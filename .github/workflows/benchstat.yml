@@ -223,3 +223,49 @@ jobs:
           name: benchstat-generators-vs-php-${{ matrix.arch }}
           path: ${{ runner.temp }}/benchstat
           if-no-files-found: error
+
+  # W-17 stage 9: the fixed workload set (testdata/vmbench/workloads.json)
+  # with Phego and with PHP 8.5.12 on the same runner, ten alternating
+  # rounds, and the Phego / PHP table (tools/vmbench-vs-php.sh).
+  workloads-vs-php:
+    name: workloads-vs-php-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            image: php@sha256:35fd7ee3ab5af1ed1f23f6bb01a3464c10ad0bb813a020b29b770115b852d06f
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            image: php@sha256:add6a138b6bd07edd645088917c081579f6e0d52d3c4361aff9d9309e6ebf9d9
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install benchstat
+        run: go install golang.org/x/perf/cmd/benchstat@v0.0.0-20261009192801-be2c69fb417e
+      - name: Measure
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/benchstat"
+          mkdir -p "$out"
+          name="workloads-vs-php-${{ matrix.arch }}"
+          { uname -a; nproc; grep -m1 'model name' /proc/cpuinfo || true; echo "commit $(git rev-parse HEAD)"; echo "image ${{ matrix.image }}"; } | tee "$out/$name.system.txt"
+          docker pull -q '${{ matrix.image }}'
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          tools/vmbench-vs-php.sh "$name" '${{ matrix.image }}' 10 "$out"
+          cat "$out/$name.table.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchstat-workloads-vs-php-${{ matrix.arch }}
+          path: ${{ runner.temp }}/benchstat
+          if-no-files-found: error
