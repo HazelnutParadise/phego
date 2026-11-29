@@ -15,7 +15,7 @@ import (
 func (s *vmState) loop() {
 	h := s.h
 	f := s.frames[len(s.frames)-1]
-	code, regs := f.code, f.regs
+	code, regs := f.fn.quick, f.regs
 	// A new frame starts at 0; a generator's frame where it resumes.
 	pc := f.pc
 	// rerr is the error of the instruction that jumps to raise, and rv the
@@ -34,7 +34,26 @@ func (s *vmState) loop() {
 			return
 		}
 		in := &code[pc]
+	again:
 		switch in.op {
+		case opQuickBinary:
+			npc, ok, stop := s.quickBinary(f, in, pc)
+			if stop {
+				return
+			}
+			if !ok {
+				in = &f.code[pc]
+				goto again
+			}
+			pc = npc
+			continue
+		case opQuickIncDec:
+			if !s.quickIncDec(f, in) {
+				in = &f.code[pc]
+				goto again
+			}
+			pc++
+			continue
 		case bytecode.OpCheckpoint:
 			if s.poll() {
 				return
@@ -270,7 +289,7 @@ func (s *vmState) loop() {
 				return
 			}
 			f = s.frames[len(s.frames)-1]
-			code, regs = f.code, f.regs
+			code, regs = f.fn.quick, f.regs
 			pc = 0
 			continue
 		case bytecode.OpCallValue:
@@ -282,7 +301,7 @@ func (s *vmState) loop() {
 				return
 			}
 			f = s.frames[len(s.frames)-1]
-			code, regs = f.code, f.regs
+			code, regs = f.fn.quick, f.regs
 			pc = 0
 			continue
 		case bytecode.OpReturn:
@@ -543,7 +562,7 @@ func (s *vmState) loop() {
 				return
 			}
 			f = s.frames[len(s.frames)-1]
-			code, regs = f.code, f.regs
+			code, regs = f.fn.quick, f.regs
 			pc = 0
 			continue
 		case bytecode.OpDeclareClass:
@@ -742,7 +761,7 @@ func (s *vmState) loop() {
 				return
 			}
 			f = s.frames[len(s.frames)-1]
-			code, regs = f.code, f.regs
+			code, regs = f.fn.quick, f.regs
 			pc = f.pc + 1
 			continue
 		case bytecode.OpYield, bytecode.OpYieldFrom:
@@ -872,7 +891,7 @@ func (s *vmState) loop() {
 		}
 		rerr = nil
 		f = s.frames[len(s.frames)-1]
-		code, regs = f.code, f.regs
+		code, regs = f.fn.quick, f.regs
 		pc = f.pc
 		continue
 	ret:
@@ -913,7 +932,7 @@ func (s *vmState) loop() {
 			return
 		}
 		f = s.frames[len(s.frames)-1]
-		code, regs = f.code, f.regs
+		code, regs = f.fn.quick, f.regs
 		pc = f.pc + 1
 	}
 }

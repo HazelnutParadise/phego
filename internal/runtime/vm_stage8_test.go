@@ -60,6 +60,7 @@ func dropLiveness(p *Program) {
 			f.code[pc].kill, f.code[pc].nkill = 0, 0
 		}
 		f.kills, f.liveKnown = nil, false
+		f.quicken()
 	}
 }
 

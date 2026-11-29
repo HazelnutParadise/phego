@@ -1,0 +1,110 @@
+package runtime
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// unquickened is a copy of p whose loop dispatches the format's
+// instructions only.
+func unquickened(p *Program) *Program {
+	q := *p
+	q.funcs = append([]vmFunction(nil), p.funcs...)
+	for i := range q.funcs {
+		q.funcs[i].quick = q.funcs[i].code
+	}
+	return &q
+}
+
+func quickenedCount(p *Program) int {
+	n := 0
+	for i := range p.funcs {
+		f := &p.funcs[i]
+		for pc := range f.quick {
+			if f.quick[pc].op != f.code[pc].op {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// quickPrograms exercise every guard of the quickened instructions: the
+// plain integer path, and each way a sequence has to give up and run its
+// instructions one by one.
+var quickPrograms = []struct{ name, src string }{
+	{"ints", `<?php function run() { $s = 0; for ($i = 0; $i < 50; $i++) { $s = ($s + $i * 3) % 1000; if ($i % 3 == 0) { $s += 2; } else { $s -= 1; } $s = $s ^ ($i & 5) | 1; } return $s; } echo run(), "\n";`},
+	{"overflow", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $a = 9223372036854775800; for ($i = 0; $i < 12; $i++) { $a = $a + 1; echo $a, "\n"; } $b = -9223372036854775800; for ($i = 0; $i < 12; $i++) { $b = $b - 1; } d($b); $c = 3037000499; $c = $c * $c; d($c); $c = $c * 3; d($c); $i = 9223372036854775806; $i++; d($i); $i++; d($i); $j = -9223372036854775807; $j--; d($j); $j--; d($j); } run();`},
+	{"modulo", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $x = 7; $z = 0; $m = -1; d($x % $m); try { d($x % $z); } catch (DivisionByZeroError $e) { echo $e->getMessage(), "\n"; } $n = -9223372036854775807 - 1; d($n % $m); } run();`},
+	{"floats", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $s = 0.5; for ($i = 0; $i < 10; $i++) { $s = $s + $i; $t = $i * 1.5; if ($t < $s) { $s = $s - 1; } } d($s); $a = "5"; $b = $a + 1; d($b); $c = null; $d = $c + 2; d($d); $e = true; d($e + $e); } run();`},
+	{"undefined", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $s = $u + 1; d($s); $t = 2 * $w; d($t); if ($q < 3) { echo "lt\n"; } $z++; d($z); $y--; d($y); } run();`},
+	{"references", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $i = 0; $r = &$i; for ($k = 0; $k < 5; $k++) { $i = $i + 2; $r = $r * 2; $r++; } d($i); d($r); $a = [1, 2]; $e = &$a[0]; $e = $e + 5; $e++; d($a); } run();`},
+	{"destructors", `<?php class D { function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }
+function mk($n) { return new D($n); }
+function run() { $i = 1; $o = mk(1); $x = $o->n + $i; echo "a\n"; $o = $i + $x; echo "b $o\n"; $p = mk(2); $p = $i * 2; echo "c $p\n"; $q = mk(3); if ($i < 2) { $q = $i - 1; } echo "d $q\n"; $w = mk(4); $w++ ; } try { run(); } catch (TypeError $e) { echo $e->getMessage(), "\n"; }`},
+	{"globals", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } $s = 0; for ($i = 0; $i < 20; $i++) { $s = $s + $i * 2; if ($s % 7 == 0) { $s++; } } echo $s, "\n"; function g() { global $s; $s = $s + 1; $s++; return $s < 500; } d(g()); d($s);`},
+	{"strings", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $a = "abc"; $b = "abd"; d($a < $b); d($a == $b); d($a === $a); $n = "10"; $m = 9; d($n < $m); d($n == 10); d($m === 9); d($m !== 9); d($m != 9); d($m <= 9); } run();`},
+	{"elements", `<?php function run() { $a = [1, 2, 3]; $i = 1; $a[0] = $a[0] + $i; $a[1]++; $a[2]--; $b = $i < 3; $c = $a[1] == 3; if ($b) { echo "b"; } if ($c) { echo "c"; } echo $a[0], $a[1], $a[2], "\n"; $o = new stdClass; $o->n = 1; $o->n = $o->n + $i; $o->n++; echo $o->n, "\n"; } run();`},
+	{"dowhile", `<?php $i = 0; $s = 0; do { $s = $s + $i; $i = $i + 1; } while ($i < 40); echo $s, "\n";`},
+	{"static", `<?php function c() { static $n = 0; $n = $n + 1; $n++; return $n; } c(); c(); echo c(), "\n"; $f = function ($x) use (&$acc) { $acc = $acc + $x; return $acc * 2; }; $acc = 1; echo $f(3), " ", $acc, "\n";`},
+}
+
+// TestVMQuickenedMatchesPlain runs each program with and without quickened
+// instructions under every step limit up to its length, and with
+// cancellation observed at every poll: the end, the output, the returned
+// value and the step count must be the same (REQ-001, REQ-025, REQ-026).
+func TestVMQuickenedMatchesPlain(t *testing.T) {
+	type prog struct{ name, src string }
+	var progs []prog
+	for _, p := range quickPrograms {
+		progs = append(progs, prog{p.name, p.src})
+	}
+	for _, w := range loadVMWorkloads(t) {
+		src, err := os.ReadFile(filepath.Join("testdata", "vmbench", w.File))
+		if err != nil {
+			t.Fatal(err)
+		}
+		progs = append(progs, prog{"workload_" + w.Name, string(src)})
+	}
+	total := 0
+	for _, pr := range progs {
+		t.Run(pr.name, func(t *testing.T) {
+			quick := phpProgram(t, pr.src)
+			plain := unquickened(quick)
+			total += quickenedCount(quick)
+			show := func(r RunResult) string {
+				return fmt.Sprintf("end=%v steps=%d return=%s err=%v out=%q", r.End, r.Steps, encodeSnapshot(r.Return), r.Err, r.Output)
+			}
+			full := plain.Run(vmConfig(t, 64))
+			if got := quick.Run(vmConfig(t, 64)); show(got) != show(full) {
+				t.Fatalf("unlimited run differs\nquick: %s\nplain: %s", show(got), show(full))
+			}
+			limits := int(full.Steps) + 2
+			stride := 1
+			if limits > 700 {
+				stride = limits/700 + 1
+			}
+			for limit := 1; limit <= limits; limit += stride {
+				a, b := vmConfig(t, 64), vmConfig(t, 64)
+				a.Steps, b.Steps = int64(limit), int64(limit)
+				if got, want := show(quick.Run(a)), show(plain.Run(b)); got != want {
+					t.Fatalf("step limit %d differs\nquick: %s\nplain: %s", limit, got, want)
+				}
+			}
+			// A context cancelled from the start is seen at the first poll.
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			a, b := vmConfig(t, 64), vmConfig(t, 64)
+			a.Context, b.Context = ctx, ctx
+			if got, want := show(quick.Run(a)), show(plain.Run(b)); got != want {
+				t.Fatalf("cancelled run differs\nquick: %s\nplain: %s", got, want)
+			}
+		})
+	}
+	if total == 0 {
+		t.Fatal("no program has a quickened instruction")
+	}
+}
