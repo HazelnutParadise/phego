@@ -604,6 +604,90 @@ PR 上的 Codex 審查回報用量已經用完，依專案規則改由第三位�
 
 修正後三個 profile 各有 1,190 個程式，每個 profile 3,570 個對照全部相同。
 
+## 階段八 B
+
+`foreach`、`IterInit` 與 `Generator` 的方法恢復 generator 時，不再為每次恢復開一次巢狀執行。generator 的 frame 直接放到目前 frame 堆疊上、指令所在的 frame 上面，由同一個指令迴圈執行。這個 frame `yield`、`return`，或被例外、exit、停止（fatal、步數上限、取消）帶離時，迴圈把它拿下來，接著做這次恢復的下一步：委派時換下一個 generator 的 frame，否則回到發出恢復的那條指令，從它停下的地方做完（`genFinish`，不再計一步）。bytecode 格式不變，仍是 1.10。
+
+從 Go 發出的恢復仍用巢狀執行：解構子丟棄 generator（`destroyGenerator`）、委派對象中止時立刻丟進例外（`genCurrentAfter`）、展開引數 `f(...$g)`，以及 `yield from` 一個 `getIterator` 回傳 generator 的 IteratorAggregate。這些路徑不在每個元素的熱路徑上。兩種恢復共用同一個步驟函式（`genResumeNext`，照 zend_generator_resume 的迴圈），差別只在 frame 由誰執行。
+
+### 指令迴圈裡的恢復
+
+- **紀錄**：發出恢復的指令有一筆紀錄（`vmResume`），從第一次恢復放進執行自己的恢復堆疊，直到指令做完才拿掉。指令做完前可能還要再恢復一次（`next()` 對還沒開始的 generator 會先跑到第一個 `yield` 再前進一次），期間 PHP 程式造成的其他恢復都疊在它上面。紀錄依深度重複使用，和 frame 物件一樣，不是每次恢復配置。
+- **持有者**：方法呼叫與 `IterInit` 的紀錄持有 Generator 物件一份，和巢狀執行時指令持有的那份相同，成功、同步失敗、frame 離開後才失敗與停止這四條路徑都在同一個函式釋放（`genResumeFailed`）。`IterNext` 不再另外持有：它的迭代器暫存器在整個 fetch 期間都持有 generator，generator 執行的程式碰不到這個暫存器。PHP 的 FE_FETCH 也不增加參照計數。
+- **離開 frame 的四種方式**：`yield` 與 `return` 在迴圈裡處理。例外在 `throwObject`、exit 在 `exitFrames` 處理，委派對象的例外照 PHP 丟進委派它的 generator，再沒有對象就從發出恢復的指令繼續展開。停止時 `popLeaving` 認得這種 frame（`genLeaveStopped`），照巢狀執行時的順序不釋放值。四條路徑都不遞迴：例外一路丟進一長串委派者時，`throwObject` 在同一個迴圈裡換下一個。
+- **計數與上限**：frame 數上限與巢狀深度照舊在每次放上 frame 前檢查。PHP 的 zend_generator_resume 在 C 堆疊上呼叫執行器，所以 12,000 層巢狀恢復時丟出的 `Maximum call stack size` 和以前相同，只是不再用掉 Go 堆疊。
+- **frame 的儲存**：恢復的 frame 直接在 generator 自己的儲存上執行，暫存器與區域變數都不搬。另一個做法是每次恢復把值複製到共用的值堆疊、離開時再複製回去，`yield` 時搬回。兩者放在同一個測試執行檔裡量（下面效能一節的 generator-frames），複製的版本在三個工作量都比較慢，所以量完就從正式程式碼移除，程式碼留在 commit `f141267`。
+- **指令迴圈保持原樣**：迴圈和 main 只差 `Yield` 結尾的一個分支，只有 generator 的 frame 會走到。恢復的處理都在不 inline 的函式裡（`genYielded`、`genReturned`、`genFinish`）。發出恢復的指令和恢復後的 `return` 照 main 的寫法回傳錯誤，交給迴圈原本的 `raise`，`raise` 認得 `vmResumedError` 這種「frame 換了」的訊號，從新的頂層 frame 繼續。恢復的 frame 返回時由 `ret` 檢查，迴圈不檢查。第一版把這些放在迴圈裡，沒有用到 generator 的 VMDispatch 在 CI 上慢了 2% 到 10%，因為迴圈多了變數、標籤和 completion，編譯出的分派變差。`pop` 也不為每次返回檢查這種 frame，只有請求結束的展開、巢狀執行的清理與 `genPop` 會遇到它（`popLeaving`）。
+- **沒有委派的 generator 走捷徑**：generator 沒有 `yield from` 別的 generator、沒有在執行、也沒有 do-init 旗標時，`genResumeNext` 的第一步只會選中它自己，所以不經過 `genCur` 就選它（`genPlain`），從 Go 發出的恢復也走這條路。這種 generator 為 `next`、`send`、`throw` 而 `yield` 時，恢復已經結束，`genMethodYielded` 直接算出結果、做完呼叫，不再經過 `genLeft`、`genFinish`、`genCallResumed` 與 `genMethodResult`。省掉的步驟只讀這種 generator 不會有的狀態，條件不成立時照通用的路徑。
+- **委派的下一個值**：照 zend_generator_resume，`yield from` 陣列或 Iterator 時，下一個值在 generator 的 frame 放上堆疊之後才取。Iterator 的方法因此在 backtrace 裡看得到 generator，它們丟出的例外丟進 generator 停住的 `yield from`，exit 則關閉 generator（`genFetchDelegated`）。
+
+### 順便修掉的差異
+
+撰寫邊界測試時，新的 fixture 在 main 上找到兩處和 PHP 不同，修正前的輸出在 [stage8b/main-before-fix](../implementation/evidence/W-17-vm/stage8b/main-before-fix)：
+
+- **委派對象裡的 exit**：PHP 把 unwind_exit 丟進每一個委派者（zend_generator_resume），委派者不執行 finally 就關閉。Phego 原本只關閉最內層，外層要到請求結束才被丟棄，這時會執行它的 finally（`generator_resume_exit_delegate`）。現在 exit 依序關閉委派鏈（`vmGenerator.exitIn`）。
+- **方法自己丟出的錯誤沒有方法那一格**：`rewind()`、`getReturn()` 與恢復執行中的 generator 時的錯誤，PHP 的 trace 第一格是 `Generator->rewind()` 等方法，Phego 少了這一格（`generator_resume_method_errors`、`generator_resume_methods`）。
+
+### 獨立審查
+
+dispatch 的外部審查層級在這台機器上用不了（agy 額度用完、Codex 沒有可用的模型），所以由內建的 Opus 在全新的 context 裡審查，只拿到需求與程式碼。審查者寫了 42 個 PHP 探測，和固定映像比對。另外 15 個探測做了每個步數上限與每次輸出後取消的掃描，分支和 main 逐行相同（有活性資訊 4,205 行、沒有 4,124 行）。在 32 MB 的 Go 堆疊上限下，跑了 20,000 層的 `yield from` 丟出例外與 exit，和 11,000 層的 foreach 鏈。沒有找到相對 main 的退步。找到的問題：
+
+- **P1（main 就有）**：`yield from` 一個 Iterator 時，它的 `next()`、`valid()`、`current()` 或 `key()` 丟出的例外，PHP 丟進 generator，由 generator 的 catch 接住。Phego 讓恢復失敗，例外跳過 generator 的 catch 與 finally，到了呼叫端。原因是下一個值在 generator 的 frame 放上堆疊之前就取了。修法見上面「委派的下一個值」。回歸 fixture 是 `yield_from_iterator_throws`，修正前的輸出在 [stage8b/review-before-fix](../implementation/evidence/W-17-vm/stage8b/review-before-fix)。
+- **P3**：迴圈、`throwObject` 與 `exitFrames` 的 Go frame 因為新的 completion 變數變大，每個巢狀執行都要付。現在改由小函式持有，迴圈的區域變數是 0x848 bytes，比 main 的 0x860 小。
+- **P3**：量測用的複製候選留在正式程式碼裡。量完已移除。
+- 待查的一項：`genRelease` 不檢查拿掉的是不是最內層的紀錄。現在會檢查，不符時 panic，由執行的 recover 轉成內部錯誤，不會拿掉別的指令的紀錄。
+
+main 就有、列進已知缺口的：12,000 層的巢狀恢復上限、exit 被解構子的例外取代後結束碼遺失、沒有活性資訊時和 PHP 不同的輸出。
+
+第一次審查之後，為了效能又改了五個 commit（`12298cd` 到 `2d6187d`），所以由另一位審查者只檢查這一段。agy 的 Opus 額度用完，Codex 沒有符合條件的模型，同樣由內建的 Opus 在全新的 context 裡審查。它寫了 32 個新的 PHP 探測，涵蓋 send、throw、next 途中解構子重入同一個 generator、結果暫存器的解構子丟出例外或 exit、send 進同時被別人 `yield from` 的 generator、恢復執行中的 generator、finally 裡的 `yield`。這些探測加上第一次審查的 45 個，在 `ed595e2` 與 `2d6187d` 上的輸出、結束狀態與步數逐位元組相同。每個步數上限與每次輸出後取消的掃描也相同（7,188 行，另兩組 9,490 行與 978 行）。在 2 MB 的 Go 堆疊上限下，20,000 層的 `yield from` 與 8,000 層的 foreach 遞迴都跑完。
+
+這段沒有找到退步。它提出兩個成本為零的改法，都採用了：沒有委派的捷徑放進 `genResumeNext`，讓從 Go 發出的恢復也用得到。`genLeft` 與 `genYielded` 判斷「generator 自己 yield 了值」的條件抽成同一個函式（`genYieldedOwn`）。改完（`4b59781`）重跑同一組探測與三組掃描，結果和 `ed595e2` 逐位元組相同。它和 PHP 比對時另外找到三個 main 就有的差異，列進已知缺口。探測與掃描的輸出在 [stage8b/review2](../implementation/evidence/W-17-vm/stage8b/review2)。
+
+### 資料大小
+
+第八階段讓 VM 每次執行多配置 128 bytes。原因是 `vmState` 從 1,144 bytes 長到 1,232 bytes，Go 把這次配置從 1,152 bytes 的大小級距放進 1,280 bytes 的級距。配置次數沒變。frame 區塊一次配置 16 個 frame，每個 frame 多 8 bytes 後仍在同一個級距，所以不是原因。現在 `vmState` 的旗標排在一起，generator 與走訪 Traversable 的狀態移到第一次用到才配置的 `vmGenRun`，回到 1,144 bytes。`vmFrame` 回到 272 bytes，`vmGenerator` 維持在 416 bytes 的級距。量測方式與兩個 commit 的大小在 [stage8b/stage8-costs](../implementation/evidence/W-17-vm/stage8b/stage8-costs)。
+
+第八階段量到 ExecutionCall 慢 0.75%。這條路徑（W-14 的 `call`、`callInScope`、`invoke`、`local`、`check`、`heap.unset` 與測試本身的 closure）在 `100cfbb` 與 `b1372a1` 編出的 linux/amd64 機器碼逐條相同，只有測試準備階段兩條 LEAQ 的運算元印法不同。變的是函式的位置：`callInScope` 從 64 bytes 對齊後的第 32 byte 移到第 0 byte，`invoke`、`local` 與 `run` 則從第 0 byte 移到第 32 byte。所以這 0.75% 來自程式碼在執行檔裡的位置，不是這條路徑上的改動，沒有可以修的程式碼。比對的指令與結果在同一個證據目錄。
+
+### 效能
+
+量法：「Runtime layout benchmarks」workflow 的 vm-stage8b 工作用 `tools/benchstat-pair.sh`，在同一台 GitHub runner 上交替跑 main（`b1372a1`）與分支各 10 輪。新加的 benchmark 以額外檔案疊到 main 的樹上，兩邊跑的是同一份 PHP 檔。每個元素的時間是每次執行的時間除以 2,000。PHP 的對照由 generators-vs-php 工作在另一台 runner 上做：固定映像裡的 PHP 8.5.12 以 `php -n` 執行 `tools/php-vmbench.php`，跑同樣的檔案、同樣 2,000 個元素，輸出 Go benchmark 的格式，再和同一台 runner 上的 Phego 一起交給 benchstat（`-ignore goos,goarch,pkg,cpu`）。每一輪的原始輸出與 runner 的 CPU 都在 [benchstat/stage8b](../implementation/evidence/W-17-vm/benchstat/stage8b)。
+
+效能的最後一版 `2d6187d` 跑了兩輪，分到兩種 CPU。之後的 `4b59781` 只把捷徑搬進 `genResumeNext`，指令迴圈裡的恢復多一次函式呼叫，其他步驟相同，沒有另外量。每個元素的時間（main → `2d6187d`）：
+
+| 工作量 | AMD EPYC 7763 | AMD EPYC 9V45 |
+|---|---|---|
+| foreach 走訪 generator | 499 → 465 ns（−6.9%） | 265 → 223 ns（−15.7%） |
+| `yield from` 兩層 | 538 → 491 ns（−8.8%） | 270 → 236 ns（−12.7%） |
+| `send` 迴圈 | 845 → 820 ns（−2.9%） | 456 → 487 ns（+6.8%） |
+
+沒有用到 generator 的 benchmark：7763 上 VMDispatch 與 VMFrames 的 arith、branch、fib 慢 1.7%～3.1%，走訪陣列（VMGenerators/array）慢 9.0%。9V45 上 fib 快 6%～8%，arith、branch 慢 1.5%～2.7%，走訪陣列沒有差別。ExecutionCall 兩輪都沒有差別。
+
+這些起伏大多來自程式碼在執行檔裡的位置。`2d6187d` 只改了 `vm_generator.go` 裡 generator 專用的函式，上面這些 benchmark 走的指令迴圈與函式，和前一個 commit `9768709` 的原始碼完全相同。同一型 CPU 上兩次的結果卻不一樣：7763 上 `9768709` 的 arith 快 2.6%、fib 快 2.7%，`2d6187d` 變成慢 2.8%、慢 1.9%。9V45 上 `9768709` 的 fib 沒有差別，`2d6187d` 快 8%。原因和第八階段 ExecutionCall 的 0.75% 相同，函式移動位置就足以造成 5% 以上的差距。Go 沒有固定函式位置的選項，CI 也就量不出比這更小的差別。
+
+send 迴圈的結果也隨 commit 與 CPU 來回變動：
+
+| commit | runner 的 CPU | send 和 main 比 |
+|---|---|---|
+| `12298cd` | EPYC 7763 | +11.6% |
+| `6166569` | EPYC 9V74 | −1.5% |
+| `a4d1f25`（兩輪） | Xeon 6975P | +4.9%、+4.6% |
+| `9768709` | EPYC 7763／EPYC 9V45 | +14.3%／沒有差別 |
+| `2d6187d` | EPYC 7763／EPYC 9V45 | −2.9%／+6.8% |
+
+每一版確實少做的工作，用本機的 Linux 容器模擬 amd64 來比：main 與分支輪流各跑 8 輪，取最小值，send 的差距從 `9768709` 的 +6% 縮到 `2d6187d` 的約 +1%。模擬的時間只用來比較同一台機器上兩版的工作量，不當成效能數字。
+
+和 PHP 比，Phego 仍然慢很多。generators-vs-php 第一輪的每個元素時間：
+
+| 工作量 | amd64（Xeon 6975P）Phego／PHP | arm64 Phego／PHP |
+|---|---|---|
+| foreach 走訪 generator | 260 ／ 23.7 ns | 491 ／ 36.7 ns |
+| `yield from` 兩層 | 276 ／ 27.9 ns | 508 ／ 39.8 ns |
+| `send` 迴圈 | 467 ／ 23.8 ns | 853 ／ 39.4 ns |
+| 走訪陣列（沒有 generator） | 426 ／ 13.3 ns | 719 ／ 21.0 ns |
+
+「不比 PHP 慢」的目標這個階段沒有達到。在 arm64 的 Linux 容器裡對 foreach 做的 profile（[profile-foreach](../implementation/evidence/W-17-vm/benchstat/stage8b/profile-foreach)，只看比例）：指令迴圈與值的操作約占 65%，恢復本身約 13%，取值與 key 約 12%，`yield` 約 4%。連沒有任何恢復的陣列走訪都比 PHP 慢約 32 倍，所以剩下的差距主要是每條指令的分派、參照計數與暫存器釋放，要在整個 VM 處理，恢復機制再省也追不上。
+
 
 
 `TestW17PHP8512Programs` 把 `tests/vm/w17/cases` 的 90 個程式交給 Phego 執行，和固定映像中 PHP 8.5.12 的輸出、錯誤文字與退出碼逐位元組比對。每個程式跑三種錯誤模式（只顯示、只記錄、兩者都開），三個 profile 各 270 項。
@@ -712,7 +796,13 @@ Phego 的上限都高於 PHP 的門檻，所以 PHP 能編譯或比較的程式 
 - **常數陣列當 `throw` 的運算元時的行號**：`throw [\n1,\n2];` 的 `Can only throw objects`，PHP 報在最後一個元素那一行，Phego 報在陣列開頭那一行。
 - **已離開的 frame 的引數**：函式結束時才解構的物件，backtrace 裡 `Closure->call(...)` 等內部方法那一格的陣列與物件引數顯示成 NULL，`__call` 的 closure 那一格沒有引數。純量引數照 PHP 顯示。
 - **對物件做陣列寫入**：`$o = new stdClass; $o[] = 1;` PHP 是可以捕捉的 `Cannot use object of type stdClass as array`，Phego 在執行到時以 Unsupported 結束。main 上就是如此。
-- **巢狀呼叫的深度上限是 12,000 層**：解構子、magic method、`__toString` 互相巢狀超過這個深度時拋出 PHP 的 `Maximum call stack size ... reached`。PHP 的門檻取決於 C 堆疊大小，兩邊觸發的深度不同。
+- **巢狀呼叫的深度上限是 12,000 層**：解構子、magic method、`__toString` 互相巢狀超過這個深度時拋出 PHP 的 `Maximum call stack size ... reached`。PHP 的門檻取決於 C 堆疊大小，兩邊觸發的深度不同。巢狀恢復 generator 也算在這 12,000 層裡，而且從階段八 B 起它們不再用掉 Go 堆疊，這個數字只是模型。PHP 8.5.12 在 arm64 映像上，foreach 一層層恢復的 generator 鏈到 20,803 層才丟出這個錯誤，`$g->current()` 的鏈到 26,004 層，Phego 在 12,000 層就丟出。照每種恢復實際用掉的 C 堆疊分開計算，才能和 PHP 一致，其他平台的門檻還沒量。
+- **丟棄很長的委派鏈仍用 Go 堆疊**：丟棄 generator 是從 Go 發出的恢復（`destroyGenerator`），一層一層丟棄 20,000 層的 `yield from` 鏈（`break` 跳出，或請求結束）需要超過 32 MB、不到 128 MB 的 Go 堆疊。Go 的堆疊會長到 1 GB，所以不會失敗，只是用量和層數成正比。main 上就是如此。
+- **exit 被解構子的例外取代後的結束碼**：`exit(5)` 展開時，解構子丟出的例外取代了 exit，例外被接住後腳本正常結束，PHP CLI 的結束碼仍是 5，Phego 是 0。main 上就是如此。
+- **委派對象中止後的 ClosedGeneratorException 少了 generator 那幾格**：外層正 `yield from $in` 時，直接對 `$in->throw()` 丟進沒人接的例外讓它中止，之後呼叫外層的 `valid()`。PHP 的例外位置是外層 generator 的 `yield from` 那一行，trace 有 `outer(Object(Generator))` 與 `Generator->valid()` 兩格。Phego 報在呼叫 `valid()` 的那一行，trace 只有 `{main}`。這個例外由 `genCurrentAfter` 以巢狀恢復丟進外層，錯誤經 `genErr` 傳回，推測因此沒有 generator 的 frame，還沒有確認。main 上就是如此。
+- **腳本結束時 generator 產生的物件解構順序**：foreach 一個以物件為 key 和值的 generator，之後再用方法走訪另一個，腳本結束時 PHP 的解構順序是 `Dv2, D2, D2, Dv2`，Phego 是 `Dv2, D2, Dv2, D2`，原因沒有查。main 上就是如此。
+- **很深的 `yield from` 鏈每次恢復的成本和深度成正比**：每次恢復都沿著委派鏈找最內層的 generator（`genCurrentAfter`），並把每個委派者的 frame 放上堆疊（`genPush`）。PHP 快取最內層，成本接近固定。審查者在本機負載下量到 20,000 層的鏈 PHP 約 1 秒、Phego 十幾秒，這不是 CI 的數字。main 上就是如此。
+- **沒有活性資訊時的 generator**：超過活性分析工作量上限的函式裡，暫存器保留的值會讓 force close 時 `yield` 的錯誤、`finally` 的順序與解構子的時機和 PHP 不同（例如 `Cannot yield from finally in a force-closed generator` 變成未捕捉）。和 main 相同。
 - **回報未捕捉錯誤之後才解構的物件，它的解構子再出錯**：`f(new D)` 在 `f` 裡出錯，D 的解構子又拋出錯誤或 `exit` 時，PHP 印出第二個 fatal 或採用 `exit` 的結束碼。Phego 執行解構子，丟掉它的錯誤。未捕捉錯誤之後，關機解構子裡的 `exit("字串")` 把結束碼設成 0，PHP 維持 255。
 - **trait 組合的少數錯誤訊息**：抽象方法由父類別或另一個 trait 滿足時的檢查順序、巢狀 trait 的抽象方法簽章文字、兩個 trait 屬性衝突時先列哪個名稱、`insteadof` 與別名規則的檢查順序，和 PHP 不同。這些都是 fatal，只差訊息。
 - **常數運算式裡的 `parent::X`、`self::X`**：存取不到時 PHP 的訊息照寫法印 `parent::X`，Phego 印解析後的類別名稱。
@@ -729,5 +819,6 @@ Phego 的上限都高於 PHP 的門檻，所以 PHP 能編譯或比較的程式 
 - **走訪物件時 key 一律是字串**：PHP 對整數樣子的屬性名稱給整數 key。
 - **簽章相容的判斷是保守的近似**：參數與回傳型別以 union 的成員逐一比對，交集型別（`A&B`）與 `callable`、`iterable` 的特殊規則沒有完整實作，可能拒絕或接受少數 PHP 判斷不同的宣告。
 - **`declare(ticks=1)` 與 `declare(encoding=...)`** 編譯成沒有作用。tick 函式要靠內建函式註冊，目前觀察不到差別。
-- **恢復 generator 的成本**：foreach 走訪 generator 每個元素約 342ns（CI 的 amd64 runner），每次恢復都要建立一次巢狀執行（保存並還原執行狀態、計數巢狀深度、放回 frame）。把 frame 直接放上目前的執行、不另開巢狀執行，是還沒做的改進。
+- **generator 比 PHP 慢 10 到 20 倍**：在 CI 的 runner 上，foreach 走訪 generator 每個元素 Phego 約 260 ns（amd64）與 491 ns（arm64），PHP 8.5.12 約 24 ns 與 37 ns，send 迴圈差到約 20 倍。恢復本身只占約 13%，大部分是每條指令的一般成本，走訪陣列也慢 PHP 約 32 倍，要在整個 VM 處理（見階段八 B 的效能一節）。
+- **send 迴圈的時間隨程式碼位置起伏**：同一份程式在不同 CPU、不同 commit 之間和 main 相差 −3% 到 +14%，連沒有改動的 VMDispatch 也會差 5% 以上。本機模擬時 send 比 main 多做約 1% 的工作，CI 量不出這麼小的差別。
 - **其他內部介面的 tentative return type**：只有 Iterator 與 IteratorAggregate 有這個判斷。`Countable`、`ArrayAccess` 等介面在 `Compile` 仍回報不支援，等它們的工作包時一起做。

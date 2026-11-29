@@ -1,0 +1,44 @@
+package runtime
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"sort"
+	"strconv"
+	"testing"
+)
+
+func TestReviewProbe(t *testing.T) {
+	dir := os.Getenv("PROBE_DIR")
+	if dir == "" {
+		t.Skip()
+	}
+	if ms := os.Getenv("PROBE_MAXSTACK"); ms != "" {
+		n, _ := strconv.Atoi(ms)
+		debug.SetMaxStack(n)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, os.Getenv("PROBE_GLOB")))
+	sort.Strings(files)
+	out := os.Getenv("PROBE_OUT")
+	var all []byte
+	for _, f := range files {
+		src, _ := os.ReadFile(f)
+		var p *Program
+		t.Run(filepath.Base(f), func(t *testing.T) { p = phpProgram(t, string(src)) })
+		if p == nil {
+			all = append(all, fmt.Sprintf("=== %s\nCOMPILE FAILED\n", filepath.Base(f))...)
+			continue
+		}
+		cfg := vmConfig(t, 64)
+		cfg.Depth = 1 << 20
+		if os.Getenv("PROBE_NOLIVE") == "1" {
+			dropLiveness(p)
+		}
+		res := p.Run(cfg)
+		all = append(all, fmt.Sprintf("=== %s\n%s\n[exit=%d]\n", filepath.Base(f), res.Output, res.ExitCode)...)
+		all = append(all, fmt.Sprintf("### %s end=%v steps=%d err=%v\n", filepath.Base(f), res.End, res.Steps, res.Err)...)
+	}
+	os.WriteFile(out, all, 0o644)
+}

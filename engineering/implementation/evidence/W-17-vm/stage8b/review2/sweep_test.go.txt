@@ -1,0 +1,72 @@
+package runtime
+
+import (
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+)
+
+type zzCancelWriter struct {
+	after  int
+	cancel context.CancelFunc
+	out    strings.Builder
+}
+
+func (w *zzCancelWriter) Write(p []byte) (int, error) {
+	w.out.Write(p)
+	if w.after--; w.after == 0 {
+		w.cancel()
+	}
+	return len(p), nil
+}
+
+func TestReviewSweep(t *testing.T) {
+	dir := os.Getenv("PROBE_DIR")
+	if dir == "" {
+		t.Skip()
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, os.Getenv("PROBE_GLOB")))
+	sort.Strings(files)
+	var b strings.Builder
+	for _, f := range files {
+		src, _ := os.ReadFile(f)
+		p := phpProgram(t, string(src))
+		if os.Getenv("PROBE_NOLIVE") == "1" {
+			dropLiveness(p)
+		}
+		cfg := vmConfig(t, 64)
+		cfg.Depth = 1 << 20
+		full := p.Run(cfg)
+		name := filepath.Base(f)
+		line := func(kind string, n int64, res RunResult) {
+			fmt.Fprintf(&b, "%s %s %d: end=%v steps=%d exit=%d err=%v out=%x\n", name, kind, n, res.End, res.Steps, res.ExitCode, res.Err, sha256.Sum256(res.Output))
+		}
+		line("full", 0, full)
+		for limit := int64(1); limit <= full.Steps; limit++ {
+			c := vmConfig(t, 64)
+			c.Depth = 1 << 20
+			c.Steps = limit
+			line("steps", limit, p.Run(c))
+		}
+		for writes := 1; writes < 400; writes++ {
+			c := vmConfig(t, 64)
+			c.Depth = 1 << 20
+			ctx, cancel := context.WithCancel(context.Background())
+			w := &zzCancelWriter{after: writes, cancel: cancel}
+			c.Context, c.Output = ctx, w
+			res := p.Run(c)
+			cancel()
+			res.Output = []byte(w.out.String())
+			line("cancel", int64(writes), res)
+			if res.End != Cancelled {
+				break
+			}
+		}
+	}
+	os.WriteFile(os.Getenv("PROBE_OUT"), []byte(b.String()), 0o644)
+}

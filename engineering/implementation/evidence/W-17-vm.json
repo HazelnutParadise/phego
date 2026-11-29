@@ -1,5 +1,5 @@
 {
-  "scope": "W-17 stages 1 to 8: Engine.Run executes a growing subset of PHP 8.5.12 end to end through the HIR-to-bytecode compiler and the VM, compared byte for byte with the pinned images; local and CI evidence, not product acceptance.",
+  "scope": "W-17 stages 1 to 8B: Engine.Run executes a growing subset of PHP 8.5.12 end to end through the HIR-to-bytecode compiler and the VM, compared byte for byte with the pinned images; local and CI evidence, not product acceptance.",
   "requirements": [
     "REQ-001",
     "REQ-005",
@@ -16,10 +16,10 @@
     "T-031",
     "T-032"
   ],
-  "source_base": "100cfbb",
-  "captured_at": "2026-11-28T12:19:54.828459+00:00",
+  "source_base": "b1372a1",
+  "captured_at": "2026-11-29T05:13:21.500049+00:00",
   "source_sha256": {
-    ".github/workflows/benchstat.yml": "00ccd587dfe0220e37778617c9db8021994e612753729dfaa475fe98c2c3e82e",
+    ".github/workflows/benchstat.yml": "04fffacd6f7b254f02088fde5f1cfb67a80109799b2554a2cd9764b3ec4d5dbb",
     ".github/workflows/semantics-vm.yml": "b710ebbe8efcacd3f0e05e370058ed53eaed33e02e11c926bde27371cc3160e0",
     ".github/workflows/vm-layout.yml": "604faee5d40ee8fe0ea822548c01828f8db92acc0e960f1f3fe2139267117dd9",
     "diag/codes/codes.go": "2c5b25b605bf3cb20d1178797fb3c8a8e88a4ee416bc22a0321f4367448a502c",
@@ -97,26 +97,33 @@
     "internal/runtime/ops_php8512.go": "560efd9d84bbda49f718c85ef025cfaf4b26767f51c5d1cd2d8713c2d0f32d05",
     "internal/runtime/snapshot.go": "a16dc53e91b31854585873c9bac0c37e94965aa6b6a121a7df0e3e0069ec48fc",
     "internal/runtime/testdata/vm-oracle/generate.py": "374ddafbf4e0beb5249014cdd83b438ef760e8f694482cb7d543bc5efd6cfe7d",
+    "internal/runtime/testdata/vm-stage8b-noliveness.golden": "c332a2fa775155013d2e771938bcfb06901aa215408a0ddf0f0f5c6266cb839e",
+    "internal/runtime/testdata/vm-stage8b-resume.golden": "20d4c77cbc41b4cceca28949c78c4f9d323a48b81187c9c78a47d41d16966bd2",
+    "internal/runtime/testdata/vmbench/array_foreach.php": "9eeb8058e1a4326157ed4e0f214d4f94693fdd84b8880ffd031a686ffc351ce9",
+    "internal/runtime/testdata/vmbench/empty.php": "0bdc370bc89c17389c3d6f1ce3cefab7613120f37e0ebedd8c1494c753f896a7",
+    "internal/runtime/testdata/vmbench/gen_foreach.php": "f50f2578613092496ce7f8f2c9d31c53871ae803c3a7aa3e3e34a3e36bb87681",
+    "internal/runtime/testdata/vmbench/gen_send.php": "35eab7977eb3e0de539d984e8ee8fa34cd6db6ff5c0aebf429e176f6fc181e39",
+    "internal/runtime/testdata/vmbench/gen_yield_from.php": "71d660e70cc627e3ea0d8da8be49e5564189c488311b43be43a792ee907d67e5",
     "internal/runtime/throwables_gen.go": "1f5212561a90ac60ab74909cf501abc066b8d61629fe0a5694e4bde4ac0ec78a",
     "internal/runtime/value.go": "073c9e3f1818f828fa815fec566f72a7dc1f8564d1f51dcd9ff7a5cd7f5b9069",
     "internal/runtime/vm.go": "6dd94e5659656ea65231109c538a6d1aefec8bf8ae913f725c13847e5f21b20c",
     "internal/runtime/vm_arrayops_test.go": "24750283700f3a25004a1212ac5ff1d08dca05ba57405d86cc74bd1a0df936a3",
     "internal/runtime/vm_asm_test.go": "bf67e8896244c3f4086180d50cbc24bc864b2b32089fe17922c0e4897590f6ba",
-    "internal/runtime/vm_bench_test.go": "768b107c992e6b72542c378b90db43a41402d71f2dbe47f5a47e267cac0973ca",
+    "internal/runtime/vm_bench_test.go": "f3388286cbd25500be76fb4bc98a3e8c855cc0ee021c4aba82152bf0cba04669",
     "internal/runtime/vm_class.go": "13f631e4892b5de9a88dda2fe103a545cbc41d1f9e57f95cd48ecc0f5ea64ca7",
     "internal/runtime/vm_closure.go": "8356140797505404dfc4dc0e81d775ee4c9b18c4745a55a9d66500cc24e50839",
     "internal/runtime/vm_closure_test.go": "8d423d5f55ed12ef88af5a80f5493f84044c242b6da4f1117ea041ff03ed4653",
     "internal/runtime/vm_concurrency_test.go": "930330e394bd63af91d1086a7b806520ddae96eea61c560b4630037f7457b86b",
     "internal/runtime/vm_consts.go": "435c0d471f240e0757fa039ce825e0299c8e609a2bf938a9be49e17860f844d9",
     "internal/runtime/vm_exception.go": "db823652cfeb3984d3515a800bde875fa93cffbbdd17ee5ad0dd65d405c4487e",
-    "internal/runtime/vm_exec.go": "ffb1a10b4150dc8083cd2b0394ca4039ffc87854d69c95993ec1d359fee0d794",
+    "internal/runtime/vm_exec.go": "60111457f7b8ececdfe0e50d844b2c65f65e06e3928b08b73b48a4b5d2574a3c",
     "internal/runtime/vm_fuzz_test.go": "8da58ada19e46ab3ac9eff4673dc77e0ad60aeed70093e0157a2a3a2bdb34260",
-    "internal/runtime/vm_generator.go": "b70754bd0eb273e7e658eb6bf44d8268ee115ba196ccf885058856a25b308b37",
-    "internal/runtime/vm_invoke.go": "b0c386912ce5d2d9b91d465215ea44ce35f7c3eaf43165b1ebca22573626e3d5",
-    "internal/runtime/vm_iterate.go": "8b384eb43af4dfa5d262982ffe7b3ee9f43cebf5b5639ca97e908333fa3bce76",
+    "internal/runtime/vm_generator.go": "8676ac0167bdc8234b8c5d06a5fddb8d9949821c474ebc2279560359120c0c5e",
+    "internal/runtime/vm_invoke.go": "6c873b84d72b9269f4f743c5c4469f4e2a7dc1c728fd5c1fdf0ccf743e8a07f7",
+    "internal/runtime/vm_iterate.go": "eb02f46c342986efcc42beccf6a8ca04239ab4064d10bf6b5ea57ee239c205ea",
     "internal/runtime/vm_link.go": "9a34670046841f478571b71432d6577cbb9c5162acb403c3b62b3092ebb193c4",
     "internal/runtime/vm_list_test.go": "3ac524cd61b52b82949516118c298bf6aea0b1943a832357f71272fd97757471",
-    "internal/runtime/vm_loop.go": "3ddd37aea9a76f9f05b9c3c6930c7f99ddf884c10fc0e5422ed4c6418275f029",
+    "internal/runtime/vm_loop.go": "11ee923bd4eef2be502c3bbc602fc1d7dde77f8cd86f144ad52fdc6c1d1dc8c1",
     "internal/runtime/vm_object.go": "b235a2d871946112adc3143a3eb34fca2efcdcaa378c1658752c8475df003a70",
     "internal/runtime/vm_ops.go": "03aca3323da48e6136192cd00f1058ff6f9ba482d8a74975d2eb7a4cf92e0cdd",
     "internal/runtime/vm_oracle_test.go": "bf87fcd3e997a902e31e57c00dafc71599d1cdd7bf4b1f3c15b3fc70cc05b3a6",
@@ -138,8 +145,9 @@
     "internal/runtime/vm_stage7c_test.go": "417a3a134cab0d7de09a36e8ca18c9d03076e85e5dc8a54751919db5f28d9bf0",
     "internal/runtime/vm_stage8_bench_test.go": "fae3c7c9a99cc02686c3e1bed70c89d03b97ca2a3ef6c2d96a3121576a656379",
     "internal/runtime/vm_stage8_test.go": "d76f090115a0722bba192768fa7b1867f84b49c58e85b69f1e628806f484048a",
+    "internal/runtime/vm_stage8b_test.go": "f1af5e82ee5690a7ae52dcd66a3a8a2dc623a89c8fd32e4acd39309330b3b4b1",
     "internal/runtime/vm_trace.go": "8050019555c77faf8eea053a282d16bc0cce0658cbcd7ca93c6b38247eae4f03",
-    "internal/runtime/vm_unwind.go": "18423a8e12179ae9ba2a3a3bcebace32b33746d59299d8ec683186f4cb1ffa22",
+    "internal/runtime/vm_unwind.go": "acf41dd9f77e72dbef5d003447840eb6bc421d1c95c1c51922a540311396ff16",
     "internal/runtime/vm_wiring_test.go": "227a6cbc5d56dee4db798b30d71ed783571c8fe4b85da016f35bd0f6ca0b3949",
     "internal/runtime/w17_codex_review_test.go": "a68950667445fc01534927fa0ca1b5093eba7a60d57359dd814dcac969a56482",
     "internal/runtime/w17_hardening_test.go": "bd7515420f57f5b0ba5890cc845fa390b7ffc2fa9869c420840db54a16f4d6b9",
@@ -147,7 +155,7 @@
     "internal/vm/builtins_gen.go": "a8c214fe9283cfe940f8cdc9ec1652e43f027dba0a61de797840ab01e8e532a8",
     "internal/vm/classes_gen.go": "275a71732834eccab6cf6dfe205d991d67103e556b2ae09e279d90c99c98b0b0",
     "internal/vm/compile.go": "32419ed13122bd816cf9b2f7e3c650770b5607fb1f73d7b6dd2d77ac69233b5c",
-    "internal/vm/compile_test.go": "7a4f92e22fd2fde5dcc3022927481a1a5a8b0e8a3f8d1662703423cdc0dd2317",
+    "internal/vm/compile_test.go": "aea3df502194af8a2016bf9ba5959a3c17ba88e83747d9ee8581d3a4fb8ae044",
     "internal/vm/disasm.go": "5e4a3b4a34a1bb4fc279f105ef010bd7939e24535348d9949a86c5ed2d97b938",
     "internal/vm/expr.go": "62754454b48ae4df1f7c2aa8347c2e412e0f1e9ec09252e1be14862ee1069ac6",
     "internal/vm/function.go": "410f2a4c25c4ae046e61d3173402ad8b504e1a3cafa3c27b22be9494597e6c4d",
@@ -179,10 +187,12 @@
     "tests/vm/w17/README.md": "419bafd23cdb5cee3cfab607930e6b0466f45b0c3130e0d9ec8d3d4529123b33",
     "tests/vm/w17/reference.php": "d75ab4338150c418cddecafdea28dbdb64f847db435306dedd4bb81aae0c6d76",
     "tests/vm/w17/reference.py": "899bad24246824ddf0b1a508747c45dd4d1a293d410f5a47ea43aefbc0c958bb",
+    "tools/benchstat-pair.sh": "adeae79baf5a656b96437d10fc4752da6b723d442027a3ca9c1b6e09afa96e54",
     "tools/benchstat-variants.sh": "50bd5ab6f4b27172c142928731636342cc91ebb977600b3a445bfdd233e6a214",
+    "tools/php-vmbench.php": "20043a78a636d11d2d10671438b61291d4ef358d652e4a84bd4b62e03f725401",
     "tools/test_w17_reference.py": "bb93a25c9b2cdbc522fc1b6940fb7f76d8ac707f1f5cf49582e48c0fee4d83e2",
     "w17_codex_review_test.go": "149d727c033497a557d3aff1456bcec8d9dac11f3a38001841adec05087c9797",
-    "w17_differential_test.go": "e23075a74db207f0794badeac40577837dd61b6f1781ad9571ac26f1d079c4c2",
+    "w17_differential_test.go": "290bf747798c70754d8f4263c0a6c1d716d0cad4553ad8bd2b88cd224b688a3d",
     "w17_hardening_test.go": "3362dc10e3ce54522b4bd826d95605481d4f350cdd4f9db5127397085a6f91bc",
     "w17_review_probes_test.go": "04a08ab6a1a8bc508b9289f664ab523415fbe3d6861dda07a01f5691247abfbb",
     "w17_stage2_probes_test.go": "ceb885054bea10136de4ec41524220e96145c229c7c70546de69c664f0943ffc",
@@ -197,10 +207,10 @@
   "environment": {
     "local": "go1.26.5 darwin/arm64",
     "reference_images": "php@sha256:add6a138b6bd07edd645088917c081579f6e0d52d3c4361aff9d9309e6ebf9d9 (linux/arm64), php@sha256:35fd7ee3ab5af1ed1f23f6bb01a3464c10ad0bb813a020b29b770115b852d06f (linux/amd64), i386/php@sha256:07e835693e041c2a79cd7a3a7a0fda4b2a8d65c6f93bd89bb8dad5c616f28049 (linux/386); php -n, --network none",
-    "ci": "GitHub-hosted ubuntu-24.04 and ubuntu-24.04-arm runners for the VM layout benchstat (commit 5545d4f); ubuntu-24.04 for the stage 7C benchstat (Runtime layout benchmarks workflow, run 46030481157 on commit 97c8c50, and run 44982448227 on commit cf1f1cf before the performance fix); ubuntu-24.04 for the stage 8 benchstat (Runtime layout benchmarks workflow, run 46131128471 on commit c9c0c7b); ubuntu-24.04 for the stage 8 benchstat (Runtime layout benchmarks workflow, run 46131128471 on commit c9c0c7b)"
+    "ci": "GitHub-hosted ubuntu-24.04 and ubuntu-24.04-arm runners for the VM layout benchstat (commit 5545d4f); ubuntu-24.04 for the stage 7C benchstat (Runtime layout benchmarks workflow, run 46030481157 on commit 97c8c50, and run 44982448227 on commit cf1f1cf before the performance fix); ubuntu-24.04 for the stage 8 benchstat (Runtime layout benchmarks workflow, run 46131128471 on commit c9c0c7b); ubuntu-24.04 and ubuntu-24.04-arm for the stage 8B benchstat (Runtime layout benchmarks workflow: runs 46161631537 on f141267, 46164015595 on cae9659, 46165734808 on 12298cd, 46170713314 on 6166569, 46172354351 and 46172361615 on a4d1f25, 46173967460 and 46173976604 on 9768709, 46217550738 and 46217556279 on the final 2d6187d)"
   },
   "decisions": [
-    "See engineering/decisions/W-17-vm.md: package split, staged delivery, bytecode 1.1 to 1.4, layout choices measured with benchstat, WithINI, limits behaviour, references (stage 3), destructuring (stage 4), constants, match, empty() and @ with bytecode 1.5 and the shared predefined-constant table (stage 5), global and static variables, variadic parameters, argument unpacking and named arguments with bytecode 1.6 and the function parameter table (stage 6), classes and objects wired to the W-13 runtime with bytecode 1.7 and the class table (stage 7A), closures, arrow functions, first-class callables and the methods of Closure with bytecode 1.8, closure functions and their capture lists (stage 7B), and the fixes made after each independent review. Stage 7C: try, catch, finally and throw over the exception table of bytecode 1.0, bytecode 1.9 (registers kept across handlers and through finally blocks, no new instruction), the built-in classes that implement Throwable generated from the pinned image, exception objects made of the runtime's Go errors when they are thrown, and the fixes made after the independent review, and the unwind table, the value-carrying Leave, generators and the iteration of Traversable objects with bytecode 1.10 (stage 8), and the unwind table, the value-carrying Leave, generators and the iteration of Traversable objects with bytecode 1.10 (stage 8)."
+    "See engineering/decisions/W-17-vm.md: package split, staged delivery, bytecode 1.1 to 1.4, layout choices measured with benchstat, WithINI, limits behaviour, references (stage 3), destructuring (stage 4), constants, match, empty() and @ with bytecode 1.5 and the shared predefined-constant table (stage 5), global and static variables, variadic parameters, argument unpacking and named arguments with bytecode 1.6 and the function parameter table (stage 6), classes and objects wired to the W-13 runtime with bytecode 1.7 and the class table (stage 7A), closures, arrow functions, first-class callables and the methods of Closure with bytecode 1.8, closure functions and their capture lists (stage 7B), and the fixes made after each independent review. Stage 7C: try, catch, finally and throw over the exception table of bytecode 1.0, bytecode 1.9 (registers kept across handlers and through finally blocks, no new instruction), the built-in classes that implement Throwable generated from the pinned image, exception objects made of the runtime's Go errors when they are thrown, and the fixes made after the independent review, and the unwind table, the value-carrying Leave, generators and the iteration of Traversable objects with bytecode 1.10 (stage 8), and the resume of generators in the instruction loop without a nested run, with bytecode 1.10 unchanged (stage 8B)."
   ],
   "local_status": "pass",
   "product_test_status": "not_run",
@@ -221,7 +231,7 @@
       "command": "go test -run 'TestW17PHP8512Programs$|TestW17ReviewProbes$|TestW17Stage2Probes$|TestW17Stage3RunsFormerlyUnsupportedProbes$|TestW17Stage6|TestW17Stage7' -v .",
       "exit_code": 0,
       "log": "W-17-vm/local/differential.log",
-      "result": "profile 32: 3570 pass, 0 unsupported, 0 fail of 3570; profile 64: 3570 pass, 0 unsupported, 0 fail of 3570; profile amd64: 3570 pass, 0 unsupported, 0 fail of 3570; review, stage-2, stage-3, stage-6 and stage-7 tests pass; the log keeps the profile lines and the result line"
+      "result": "profile 64: 3597 pass, 0 unsupported, 0 fail of 3597; profile amd64: 3597 pass, 0 unsupported, 0 fail of 3597; profile 32: 3597 pass, 0 unsupported, 0 fail of 3597"
     },
     {
       "command": "VM layout benchmarks workflow (tools/benchstat-variants.sh), commit 5545d4f",
@@ -332,35 +342,47 @@
       "result": "one reviewer given the requirement and the code only (dispatch levels unavailable, so the built-in Opus in a fresh context): about 45 probes on arm64; one P0 (a yield among a call's arguments lost the call when the generator suspended: unsupported at the resume, early destructors, a Go panic when the generator was destroyed), one P1 resolved by that fix, one P3 in the verifier; fixed with eight regression fixtures and a verifier test, with the output before the fix in stage8/review-before-fix; a second reviewer checked the fixes with 18 probes (arm64 and 386) and found one P2 (a generator destroyed among nested positional calls freed the outer call's arguments first), fixed with five regression fixtures, output before the fix in stage8/review2-before-fix"
     },
     {
-      "command": "Runtime layout benchmarks workflow, job vm-stage8: tools/benchstat-pair.sh for BenchmarkVMDispatch, BenchmarkVMFrames, BenchmarkVMLocals and BenchmarkExecutionCall between 100cfbb (main) and c9c0c7b, 10 alternating rounds on ubuntu-24.04",
-      "exit_code": 0,
-      "log": "W-17-vm/benchstat/stage8/vm-stage8/vm-stage8.benchstat.txt",
-      "result": "time geomean -4.98%; fib -16%; the closures candidates +0.3% to +0.6%; ExecutionCall +0.75%; 1% to 1.3% more bytes per run"
-    },
-    {
-      "command": "Runtime layout benchmarks workflow, job generator-layout: BenchmarkVMGenerator, 10 runs in one binary on ubuntu-24.04",
-      "exit_code": 0,
-      "log": "W-17-vm/benchstat/stage8/generator-layout/generator-layout.benchstat.txt",
-      "result": "one block for registers and locals against separate blocks: creation -3.39% and one allocation less per generator, foreach -0.27%; foreach over a generator about 342 ns per element"
-    },
-    {
       "command": "independent review of stage 8 and the outputs before its fixes",
       "exit_code": 0,
       "log": "W-17-vm/stage8/review-before-fix/j2.phego",
       "result": "one reviewer given the requirement and the code only (dispatch levels unavailable, so the built-in Opus in a fresh context): about 45 probes on arm64; one P0 (a yield among a call's arguments lost the call when the generator suspended: unsupported at the resume, early destructors, a Go panic when the generator was destroyed), one P1 resolved by that fix, one P3 in the verifier; fixed with eight regression fixtures and a verifier test, with the output before the fix in stage8/review-before-fix; a second reviewer checked the fixes with 18 probes (arm64 and 386) and found one P2 (a generator destroyed among nested positional calls freed the outer call's arguments first), fixed with five regression fixtures, output before the fix in stage8/review2-before-fix; with the Codex review quota exhausted on the pull request, a third reviewer checked those fixes and main against the branch with 68 probes: no regression against main, one P1 (a destructor throwing while a closed generator's calls were freed skipped its finally blocks) and one P2 regression of the second fix (extra frames in that destructor's backtrace), fixed with seven regression fixtures, output before the fix in stage8/review3-before-fix"
+    },
+    {
+      "command": "Runtime layout benchmarks workflow, job vm-stage8b: tools/benchstat-pair.sh, b1372a1 against 2d6187d, 10 runs each, two runs of the workflow",
+      "exit_code": 0,
+      "log": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/vm-stage8b/vm-stage8b.benchstat.txt",
+      "result": "per element on EPYC 7763 / EPYC 9V45: foreach 499 -> 465 ns (-6.9%) / 265 -> 223 ns (-15.7%), yield from 538 -> 491 ns (-8.8%) / 270 -> 236 ns (-12.7%), send 845 -> 820 ns (-2.9%) / 456 -> 487 ns (+6.8%); benchmarks without generators move -8% to +9% between runs whose code for them is identical (9768709 against 2d6187d), attributed to code placement; ExecutionCall no difference"
+    },
+    {
+      "command": "Runtime layout benchmarks workflow, jobs generators-vs-php-amd64 and generators-vs-php-arm64: PHP 8.5.12 in the pinned images with php -n running tools/php-vmbench.php against Phego on the same runner",
+      "exit_code": 0,
+      "log": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt",
+      "result": "per element Phego / PHP: amd64 foreach 260 / 23.7 ns, yield from 276 / 27.9 ns, send 467 / 23.8 ns, array foreach 426 / 13.3 ns; arm64 491 / 36.7, 508 / 39.8, 853 / 39.4, 719 / 21.0 ns; the goal of not being slower than PHP is not met"
+    },
+    {
+      "command": "Runtime layout benchmarks workflow, job generator-frames: frames on the generator's own storage against copies on the shared value stack, one binary",
+      "exit_code": 0,
+      "log": "W-17-vm/benchstat/stage8b/generator-frames/generator-frames.benchstat.txt",
+      "result": "copying is slower in all three workloads (foreach +18%, yield from +17%, send +9%); the copy candidate was removed after the measurement and stays in commit f141267"
+    },
+    {
+      "command": "independent review of 12298cd..2d6187d (the commits after the first stage 8B review)",
+      "exit_code": 0,
+      "log": "W-17-vm/stage8b/review2/sweep-sha256.txt",
+      "result": "one reviewer given the requirement and the code only (agy Opus quota exhausted, Codex without an eligible model, so the built-in Opus in a fresh context): 32 new probes plus the 45 of the first review give byte-identical output, end, exit and step counts on ed595e2 and 2d6187d; step-limit and cancellation sweeps identical (7,188, 9,490 and 978 lines); 20,000-level yield from and 8,000-level foreach recursion under a 2 MB Go stack; no regression; two zero-cost suggestions adopted (the no-delegate shortcut moved into genResumeNext, one predicate genYieldedOwn); three differences from PHP that main already has added to the known gaps"
     }
   ],
   "limits": [
-    "Local run on darwin/arm64 (stage 8); the 386, amd64 and arm64 references are replayed on the host architecture, and the references themselves were recorded in the pinned images under emulation where needed.",
+    "Local run on darwin/arm64 (stage 8B); the 386, amd64 and arm64 references are replayed on the host architecture, and the references themselves were recorded in the pinned images under emulation where needed.",
     "The red runs recorded by the fixing engineers before the stage 2 session restart were not preserved as logs.",
-    "T-029 to T-032 stay not_run: stages 1 to 8 cover a subset of PHP.",
+    "T-029 to T-032 stay not_run: stages 1 to 8B cover a subset of PHP.",
     "The stage 7C reviews ran their probes on the arm64 image and samples on 386, none on amd64; the fixtures, including the regression fixtures of the reviews, are compared on arm64, amd64 and 386.",
     "The stage 7B benchmarks are local runs on a busy development machine; the stage 7C numbers come from the benchstat workflow on a hosted amd64 runner only, and the try-cost table compares workloads within one binary, not two commits.",
     "The stage 7C fixtures were written by three workers and checked against the pinned arm64 image; they call no built-in function, so nothing that needs one (set_exception_handler, debug_backtrace, error handlers) is covered.",
     "The stage 8 review ran its probes on the arm64 image only; the fixtures, including its regression fixtures, are compared on arm64, amd64 and 386.",
     "The 386 and amd64 references of stage 8 were recorded under emulation on Apple Silicon; the stage 8 benchmark numbers come from one hosted amd64 runner.",
-    "The stage 8 review ran its probes on the arm64 image only; the fixtures, including its regression fixtures, are compared on arm64, amd64 and 386.",
-    "The 386 and amd64 references of stage 8 were recorded under emulation on Apple Silicon; the stage 8 benchmark numbers come from one hosted amd64 runner."
+    "Stage 8B benchmark differences below about 5% are within the code-placement effect seen on unchanged benchmarks; the send loop is reported per CPU, not as one number.",
+    "Stage 8B was developed on darwin/arm64; Linux behaviour comes from the pinned images, amd64 and 386 under emulation."
   ],
   "artifacts": {
     "benchstat/Dispatch-ubuntu-24.04-arm/BenchmarkVMDispatch.benchstat.txt": {
@@ -487,17 +509,517 @@
       "path": "W-17-vm/benchstat/stage8/vm-stage8/vm-stage8.system.txt",
       "sha256": "7fdbed93696c53b60114260428b5e8ab8ca6e4dd2f9fcf3e494d306ed4c567a4"
     },
+    "benchstat/stage8b/12298cd-run1/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/12298cd-run1/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt",
+      "sha256": "875283918486cf9741da0ed47e5de5da6367df426d386ccc3c5959c88cf656bb"
+    },
+    "benchstat/stage8b/12298cd-run1/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/12298cd-run1/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt",
+      "sha256": "d2e802d76d887e2cd3b4a55ffad9b0105cb01b847eef8ea5ad4728e346ff9816"
+    },
+    "benchstat/stage8b/12298cd-run1/generators-vs-php-amd64/generators-vs-php-amd64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/12298cd-run1/generators-vs-php-amd64/generators-vs-php-amd64.php.txt",
+      "sha256": "49df721a56d8203d10ab173da01d75e0913372d374ecd855dad4b399b9e9c813"
+    },
+    "benchstat/stage8b/12298cd-run1/generators-vs-php-amd64/generators-vs-php-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/12298cd-run1/generators-vs-php-amd64/generators-vs-php-amd64.system.txt",
+      "sha256": "13baf3cb771b98a494ea6fd31f54846426c4dae142ddae8814986771ce69c4d9"
+    },
+    "benchstat/stage8b/12298cd-run1/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/12298cd-run1/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt",
+      "sha256": "01c694eda3def07a9e78586166740573391e6ef2471e883e949265a5e26f99b6"
+    },
+    "benchstat/stage8b/12298cd-run1/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/12298cd-run1/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt",
+      "sha256": "a7f9213d3a5335c736d5d176b2a44052f4ad36ed3a15aafc0a12b833a3f31313"
+    },
+    "benchstat/stage8b/12298cd-run1/generators-vs-php-arm64/generators-vs-php-arm64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/12298cd-run1/generators-vs-php-arm64/generators-vs-php-arm64.php.txt",
+      "sha256": "eb564211a0e063ae862a04b7e4fa5566ed8a9c5c3c4b407c58d1cc57e844e8d3"
+    },
+    "benchstat/stage8b/12298cd-run1/generators-vs-php-arm64/generators-vs-php-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/12298cd-run1/generators-vs-php-arm64/generators-vs-php-arm64.system.txt",
+      "sha256": "8a64e2a74c78e80a9fb6aa32558c2eaf7cbee79902f86a1418060d318a9bc8cc"
+    },
+    "benchstat/stage8b/12298cd-run1/vm-stage8b/vm-stage8b.after.txt": {
+      "path": "W-17-vm/benchstat/stage8b/12298cd-run1/vm-stage8b/vm-stage8b.after.txt",
+      "sha256": "0dc30d82803e04252236c97a3baf2c9a5403acd246d93ba1850b216dd65c24cc"
+    },
+    "benchstat/stage8b/12298cd-run1/vm-stage8b/vm-stage8b.before.txt": {
+      "path": "W-17-vm/benchstat/stage8b/12298cd-run1/vm-stage8b/vm-stage8b.before.txt",
+      "sha256": "c801864b2f7b67dfcd6168ea1cebaee83fef0ad4f2ab9900c999731864335c53"
+    },
+    "benchstat/stage8b/12298cd-run1/vm-stage8b/vm-stage8b.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/12298cd-run1/vm-stage8b/vm-stage8b.benchstat.txt",
+      "sha256": "93ed8a30ff065de2c14e1a1f8e2527ff79799b56310e4ae67784816c76a5bd9a"
+    },
+    "benchstat/stage8b/12298cd-run1/vm-stage8b/vm-stage8b.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/12298cd-run1/vm-stage8b/vm-stage8b.system.txt",
+      "sha256": "43e0941e3a2a2b43935ed7eaf0bff3acdae1b1949292038791d627ed21577691"
+    },
+    "benchstat/stage8b/6166569-run1/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/6166569-run1/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt",
+      "sha256": "9bbd696352f496c90a836e500c343726db3aad8e8abb142aa1049bc29344c158"
+    },
+    "benchstat/stage8b/6166569-run1/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/6166569-run1/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt",
+      "sha256": "52162fcc2a57d10a7dca236628fd1b14f74f07f2fa6592f5ef56039b9ea9d413"
+    },
+    "benchstat/stage8b/6166569-run1/generators-vs-php-amd64/generators-vs-php-amd64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/6166569-run1/generators-vs-php-amd64/generators-vs-php-amd64.php.txt",
+      "sha256": "5faae4e108132f5904cff18fd7254da5cc6b1ef76cba7334d7723cfade4f093d"
+    },
+    "benchstat/stage8b/6166569-run1/generators-vs-php-amd64/generators-vs-php-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/6166569-run1/generators-vs-php-amd64/generators-vs-php-amd64.system.txt",
+      "sha256": "688a2505325bc30256c5d550f0c41a235d5fd7d5cf3bc725e9fac4e0582d975d"
+    },
+    "benchstat/stage8b/6166569-run1/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/6166569-run1/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt",
+      "sha256": "f3c5be292f252c8377db00df955f94b39fbcc6b4caf2603f3e7c1db74c8c55ce"
+    },
+    "benchstat/stage8b/6166569-run1/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/6166569-run1/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt",
+      "sha256": "02b84f0258787ec77f5394bd89aa927ed8db848c32c165876734a4663eb51505"
+    },
+    "benchstat/stage8b/6166569-run1/generators-vs-php-arm64/generators-vs-php-arm64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/6166569-run1/generators-vs-php-arm64/generators-vs-php-arm64.php.txt",
+      "sha256": "f6d0f92a2439d748b673cc50e9ba2c6878e083bef913a80f00c39ed1be065518"
+    },
+    "benchstat/stage8b/6166569-run1/generators-vs-php-arm64/generators-vs-php-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/6166569-run1/generators-vs-php-arm64/generators-vs-php-arm64.system.txt",
+      "sha256": "6a55778f7c05cd013db917c589ac4e0aaedd97b40706396556f60841438f6deb"
+    },
+    "benchstat/stage8b/6166569-run1/vm-stage8b/vm-stage8b.after.txt": {
+      "path": "W-17-vm/benchstat/stage8b/6166569-run1/vm-stage8b/vm-stage8b.after.txt",
+      "sha256": "221cb746c7d0a1fc845d0879f9947b933646fcc9e875b5943083b0f5ea825b5d"
+    },
+    "benchstat/stage8b/6166569-run1/vm-stage8b/vm-stage8b.before.txt": {
+      "path": "W-17-vm/benchstat/stage8b/6166569-run1/vm-stage8b/vm-stage8b.before.txt",
+      "sha256": "a1fc1d3a0afa9b118d38e5e1e9119c5b0b666d394acda3b511ef36e25458117e"
+    },
+    "benchstat/stage8b/6166569-run1/vm-stage8b/vm-stage8b.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/6166569-run1/vm-stage8b/vm-stage8b.benchstat.txt",
+      "sha256": "1aae91d0c4f28f331194f36ea1cece7fd226e7a5210542cbdfb4de4371077b9a"
+    },
+    "benchstat/stage8b/6166569-run1/vm-stage8b/vm-stage8b.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/6166569-run1/vm-stage8b/vm-stage8b.system.txt",
+      "sha256": "4037d472e772e4948de16e194df6a6f52e93fe6e35d62c95882e1df3da90fc57"
+    },
+    "benchstat/stage8b/9768709-run1/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run1/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt",
+      "sha256": "44859720bc947ba3b70a33764754486a22cf46c0564f7c1f1f15ec92a8bfddbb"
+    },
+    "benchstat/stage8b/9768709-run1/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run1/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt",
+      "sha256": "bb8a2ec33d8f2361fa43d38372c1f930f425c8eb65ff244baf6d3005f7aca6a9"
+    },
+    "benchstat/stage8b/9768709-run1/generators-vs-php-amd64/generators-vs-php-amd64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run1/generators-vs-php-amd64/generators-vs-php-amd64.php.txt",
+      "sha256": "5b6d1575e750b7be0b0d9cd5b7cb94a7dcc35a564ff4bde8aa0453a4603977f8"
+    },
+    "benchstat/stage8b/9768709-run1/generators-vs-php-amd64/generators-vs-php-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run1/generators-vs-php-amd64/generators-vs-php-amd64.system.txt",
+      "sha256": "41c19ce4052a6d4b6db72dc0c1c77e2dc11c27a7cefe2ecd82ab522286a8edd4"
+    },
+    "benchstat/stage8b/9768709-run1/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run1/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt",
+      "sha256": "9403af089a81a2136dd6c55f97dd98761d98b22629d8a9b9f482c8657417dbf0"
+    },
+    "benchstat/stage8b/9768709-run1/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run1/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt",
+      "sha256": "aead749da8b932752bbb4cbdc53f955ba07d4a2ad9d4e5700fde7d8dc225b9ea"
+    },
+    "benchstat/stage8b/9768709-run1/generators-vs-php-arm64/generators-vs-php-arm64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run1/generators-vs-php-arm64/generators-vs-php-arm64.php.txt",
+      "sha256": "d4e5fb6dfaf94bdf9639a6953b5854b86172a25136128a319562fd5c6a484224"
+    },
+    "benchstat/stage8b/9768709-run1/generators-vs-php-arm64/generators-vs-php-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run1/generators-vs-php-arm64/generators-vs-php-arm64.system.txt",
+      "sha256": "ab5efe8845583a65086182e5e520a74b19935f0ce699c1edb1c9f564ece19bb9"
+    },
+    "benchstat/stage8b/9768709-run1/vm-stage8b/vm-stage8b.after.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run1/vm-stage8b/vm-stage8b.after.txt",
+      "sha256": "97232b50d637671fba4babe6c2a794b9f821b299282f12d698c8685e5c142902"
+    },
+    "benchstat/stage8b/9768709-run1/vm-stage8b/vm-stage8b.before.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run1/vm-stage8b/vm-stage8b.before.txt",
+      "sha256": "7145ff669f2b3dfa6c6bd028b87e1fbe15c9770dcf082dd5b5fbec445dae5327"
+    },
+    "benchstat/stage8b/9768709-run1/vm-stage8b/vm-stage8b.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run1/vm-stage8b/vm-stage8b.benchstat.txt",
+      "sha256": "d04e31f2aec9bb02e3520266a1c6dadb5e0c6abeb6aa9b40c3e4fd0f04371146"
+    },
+    "benchstat/stage8b/9768709-run1/vm-stage8b/vm-stage8b.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run1/vm-stage8b/vm-stage8b.system.txt",
+      "sha256": "43e0941e3a2a2b43935ed7eaf0bff3acdae1b1949292038791d627ed21577691"
+    },
+    "benchstat/stage8b/9768709-run2/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run2/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt",
+      "sha256": "24e78f63f746108d80141dd479afa7f0a63885880e2b201551abe4ef36a1b5b2"
+    },
+    "benchstat/stage8b/9768709-run2/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run2/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt",
+      "sha256": "fc1237d88e004e2b4859bf9037e4d0e40b06ee334b0b41e4072c29957456626b"
+    },
+    "benchstat/stage8b/9768709-run2/generators-vs-php-amd64/generators-vs-php-amd64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run2/generators-vs-php-amd64/generators-vs-php-amd64.php.txt",
+      "sha256": "07b1bf66b79234f5567e14287287e6570be44800d4ab2710e2b9787b102ffff4"
+    },
+    "benchstat/stage8b/9768709-run2/generators-vs-php-amd64/generators-vs-php-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run2/generators-vs-php-amd64/generators-vs-php-amd64.system.txt",
+      "sha256": "525018b341774f2c43aa78e9d4be43b77e5c53a6d15a0ab0480696dc76b99b8b"
+    },
+    "benchstat/stage8b/9768709-run2/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run2/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt",
+      "sha256": "5e094ed3b452135e24b739ff7e1dac7670ca1aecfda9f4367571319c062c66a4"
+    },
+    "benchstat/stage8b/9768709-run2/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run2/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt",
+      "sha256": "7f6d8d2cf1e47653c59fbc49040a66c0724e9e77ed50a95ab4f1921aec997baf"
+    },
+    "benchstat/stage8b/9768709-run2/generators-vs-php-arm64/generators-vs-php-arm64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run2/generators-vs-php-arm64/generators-vs-php-arm64.php.txt",
+      "sha256": "02a948ef52d29e33519fe3dd226d2e8c9d3c644d0c8c166280ccd64064b785c7"
+    },
+    "benchstat/stage8b/9768709-run2/generators-vs-php-arm64/generators-vs-php-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run2/generators-vs-php-arm64/generators-vs-php-arm64.system.txt",
+      "sha256": "ab5efe8845583a65086182e5e520a74b19935f0ce699c1edb1c9f564ece19bb9"
+    },
+    "benchstat/stage8b/9768709-run2/vm-stage8b/vm-stage8b.after.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run2/vm-stage8b/vm-stage8b.after.txt",
+      "sha256": "8b7e430664438b192d5263a58a9cba1aae9db011aee7f0db09ef06a97601edc2"
+    },
+    "benchstat/stage8b/9768709-run2/vm-stage8b/vm-stage8b.before.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run2/vm-stage8b/vm-stage8b.before.txt",
+      "sha256": "1707545e9d541761c6a2f0d7ab20737ae58cdf142fb73ef54580d35229b1996a"
+    },
+    "benchstat/stage8b/9768709-run2/vm-stage8b/vm-stage8b.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run2/vm-stage8b/vm-stage8b.benchstat.txt",
+      "sha256": "4c2fa33ce7b7aef6c68861e82080f6715237cb4bb545d3f9fedb49e854f7d3ef"
+    },
+    "benchstat/stage8b/9768709-run2/vm-stage8b/vm-stage8b.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/9768709-run2/vm-stage8b/vm-stage8b.system.txt",
+      "sha256": "b153060f23c309395b628c0bb674dc5c1851608f70a6577def3e9a4c912f84e8"
+    },
+    "benchstat/stage8b/a4d1f25-run1/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run1/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt",
+      "sha256": "51016036a60cd17f9dfeac5a311f9a15a625ebfc0b926901c1f400166b39df60"
+    },
+    "benchstat/stage8b/a4d1f25-run1/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run1/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt",
+      "sha256": "0de8345953403346c49bfa03119393587bd953cab0c7343a54b5a68ba5c957f5"
+    },
+    "benchstat/stage8b/a4d1f25-run1/generators-vs-php-amd64/generators-vs-php-amd64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run1/generators-vs-php-amd64/generators-vs-php-amd64.php.txt",
+      "sha256": "38849a13685aa7c02ab500a7ee475c64e5b72383c9ab9eea48f852e4bb801ce1"
+    },
+    "benchstat/stage8b/a4d1f25-run1/generators-vs-php-amd64/generators-vs-php-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run1/generators-vs-php-amd64/generators-vs-php-amd64.system.txt",
+      "sha256": "c9bede2cdf7b9cf01c9de6aceb572beddfac566a49a6c1794df68dac32e6416f"
+    },
+    "benchstat/stage8b/a4d1f25-run1/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run1/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt",
+      "sha256": "c4efe63c1cec722f3121054479c9d66dff50157bf4fb36f495ed20fc72993dcf"
+    },
+    "benchstat/stage8b/a4d1f25-run1/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run1/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt",
+      "sha256": "675a9787357c91b95e2b94f6ebf75cb307145e1a72eb982746d3ee26c3e3a540"
+    },
+    "benchstat/stage8b/a4d1f25-run1/generators-vs-php-arm64/generators-vs-php-arm64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run1/generators-vs-php-arm64/generators-vs-php-arm64.php.txt",
+      "sha256": "5aef70b0c2081ecbab6739cfde565903a59675716fdd72ea2e0a4091a0b48cd3"
+    },
+    "benchstat/stage8b/a4d1f25-run1/generators-vs-php-arm64/generators-vs-php-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run1/generators-vs-php-arm64/generators-vs-php-arm64.system.txt",
+      "sha256": "19e712a0463c71161cee1281e97e48ecca1544b151044fad9a9770d57bf2e076"
+    },
+    "benchstat/stage8b/a4d1f25-run1/vm-stage8b/vm-stage8b.after.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run1/vm-stage8b/vm-stage8b.after.txt",
+      "sha256": "84435e315193fa037d46bea888060f80f223c7867d46d3de19b18572f0a126ba"
+    },
+    "benchstat/stage8b/a4d1f25-run1/vm-stage8b/vm-stage8b.before.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run1/vm-stage8b/vm-stage8b.before.txt",
+      "sha256": "2bfea3bf6fdcebf32f19e96b878356ad2335fec7417fc8083a49cf4f72a9a5e5"
+    },
+    "benchstat/stage8b/a4d1f25-run1/vm-stage8b/vm-stage8b.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run1/vm-stage8b/vm-stage8b.benchstat.txt",
+      "sha256": "2a6b0777ca74a9e6dac59d3627f3e13ef7ab28546219c09a012abd70640ce9bd"
+    },
+    "benchstat/stage8b/a4d1f25-run1/vm-stage8b/vm-stage8b.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run1/vm-stage8b/vm-stage8b.system.txt",
+      "sha256": "fd7e030c949f008ecf6d8f30687931b043953f13f2f05aed0af902bf433b8fe4"
+    },
+    "benchstat/stage8b/a4d1f25-run2/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run2/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt",
+      "sha256": "9ef634abb1d41e36ecb90dd2db4a1c428a0776388a163e3192e76d7b8829713a"
+    },
+    "benchstat/stage8b/a4d1f25-run2/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run2/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt",
+      "sha256": "7face0c81c53a075f7ffdf9095f8798a9472968c345a1c62926a600260109355"
+    },
+    "benchstat/stage8b/a4d1f25-run2/generators-vs-php-amd64/generators-vs-php-amd64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run2/generators-vs-php-amd64/generators-vs-php-amd64.php.txt",
+      "sha256": "9dce962b40bd39ec86be0cea7bf7a895163601e20ce684472c388f3c24cdd2c8"
+    },
+    "benchstat/stage8b/a4d1f25-run2/generators-vs-php-amd64/generators-vs-php-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run2/generators-vs-php-amd64/generators-vs-php-amd64.system.txt",
+      "sha256": "4acef1d1d7c4079f0fd035cf55231b51ed3dacd8d75428f4ee58ce1d1a336dfd"
+    },
+    "benchstat/stage8b/a4d1f25-run2/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run2/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt",
+      "sha256": "b83976189f415d41c10afed68a456b057aaa9508b497aa8477d9f65e10ca3a36"
+    },
+    "benchstat/stage8b/a4d1f25-run2/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run2/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt",
+      "sha256": "78cfbdeabb51229bb552e45b3de5678546ff8eaf80e20a869d1655e1b248f075"
+    },
+    "benchstat/stage8b/a4d1f25-run2/generators-vs-php-arm64/generators-vs-php-arm64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run2/generators-vs-php-arm64/generators-vs-php-arm64.php.txt",
+      "sha256": "3c64885c910091ee0743655662be5415542f69587d34ecc132097c843ad76a37"
+    },
+    "benchstat/stage8b/a4d1f25-run2/generators-vs-php-arm64/generators-vs-php-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run2/generators-vs-php-arm64/generators-vs-php-arm64.system.txt",
+      "sha256": "19e712a0463c71161cee1281e97e48ecca1544b151044fad9a9770d57bf2e076"
+    },
+    "benchstat/stage8b/a4d1f25-run2/vm-stage8b/vm-stage8b.after.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run2/vm-stage8b/vm-stage8b.after.txt",
+      "sha256": "e5e73d40b0cd6b82196f308361d3e062e4e3d0bd229986cf18bba342a513a1db"
+    },
+    "benchstat/stage8b/a4d1f25-run2/vm-stage8b/vm-stage8b.before.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run2/vm-stage8b/vm-stage8b.before.txt",
+      "sha256": "5d9b60b833c21f372223b27689baae47e8077a5dfb2e372c283e14a42cbd142b"
+    },
+    "benchstat/stage8b/a4d1f25-run2/vm-stage8b/vm-stage8b.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run2/vm-stage8b/vm-stage8b.benchstat.txt",
+      "sha256": "7c5752284358a67e91b9ab947374d50116fe692239859521fc8c744a119d6adf"
+    },
+    "benchstat/stage8b/a4d1f25-run2/vm-stage8b/vm-stage8b.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/a4d1f25-run2/vm-stage8b/vm-stage8b.system.txt",
+      "sha256": "49a3e6736c6ad4fb72eb3640d2c1b8841d07fd2820876da1d7cbe0610add4e2b"
+    },
+    "benchstat/stage8b/cae9659-run1/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/cae9659-run1/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt",
+      "sha256": "910f9eef7d90c2c0d058cf1e44e16b25e543ba5b7d537e417a748d7dc0172d32"
+    },
+    "benchstat/stage8b/cae9659-run1/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/cae9659-run1/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt",
+      "sha256": "83f7acc99a3871ac6b9e6d7f57904e2285ecfbe26ff21f9584e0519a46bf489b"
+    },
+    "benchstat/stage8b/cae9659-run1/generators-vs-php-amd64/generators-vs-php-amd64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/cae9659-run1/generators-vs-php-amd64/generators-vs-php-amd64.php.txt",
+      "sha256": "599e86e4a3aa1fb54056c26e8931d784f2b6156fcce63d0a66546696a4db34b9"
+    },
+    "benchstat/stage8b/cae9659-run1/generators-vs-php-amd64/generators-vs-php-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/cae9659-run1/generators-vs-php-amd64/generators-vs-php-amd64.system.txt",
+      "sha256": "d40fe497b839f4aeaf90b3c1e723a511dbad48306d5bfdff6fe915177614a9af"
+    },
+    "benchstat/stage8b/cae9659-run1/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/cae9659-run1/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt",
+      "sha256": "6ea51c3aa2d343de14de81e61c297498f56d31e04877fbb897e1b984fe4eea33"
+    },
+    "benchstat/stage8b/cae9659-run1/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/cae9659-run1/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt",
+      "sha256": "59823e0a57782ddcc0b8b9be96c5b5912e68d69b0cded5dc3d7594991754f6fc"
+    },
+    "benchstat/stage8b/cae9659-run1/generators-vs-php-arm64/generators-vs-php-arm64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/cae9659-run1/generators-vs-php-arm64/generators-vs-php-arm64.php.txt",
+      "sha256": "9f595a378131dee5aea231710120fd7746b37bf44f5535e21feb4f82c2c4b563"
+    },
+    "benchstat/stage8b/cae9659-run1/generators-vs-php-arm64/generators-vs-php-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/cae9659-run1/generators-vs-php-arm64/generators-vs-php-arm64.system.txt",
+      "sha256": "9880168dccc8fff8370be6bf0eddf7720e58b37bac9d1d36674036b3cd856267"
+    },
+    "benchstat/stage8b/cae9659-run1/vm-stage8b/vm-stage8b.after.txt": {
+      "path": "W-17-vm/benchstat/stage8b/cae9659-run1/vm-stage8b/vm-stage8b.after.txt",
+      "sha256": "49e8d778444066a79a6b9f217ed945b4fe04a567810778e9d9d0e5359850dc44"
+    },
+    "benchstat/stage8b/cae9659-run1/vm-stage8b/vm-stage8b.before.txt": {
+      "path": "W-17-vm/benchstat/stage8b/cae9659-run1/vm-stage8b/vm-stage8b.before.txt",
+      "sha256": "5469e319dde3feece89817eb5c93a701f04351cad2cf91b56e9bfda212b1ec8d"
+    },
+    "benchstat/stage8b/cae9659-run1/vm-stage8b/vm-stage8b.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/cae9659-run1/vm-stage8b/vm-stage8b.benchstat.txt",
+      "sha256": "678d9476ce156592043cd5c2e765f2981d4ddada250ff169466055c2ac988923"
+    },
+    "benchstat/stage8b/cae9659-run1/vm-stage8b/vm-stage8b.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/cae9659-run1/vm-stage8b/vm-stage8b.system.txt",
+      "sha256": "efa88d802bbd8297da6cd9858db3d01ce4fd8deb260d06e5e999bc86911b95d6"
+    },
+    "benchstat/stage8b/final-2d6187d-run1/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt",
+      "sha256": "30d86f7e2355db08b70391cfc0acabb4998c159a188cba560477a00da0718eb6"
+    },
+    "benchstat/stage8b/final-2d6187d-run1/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt",
+      "sha256": "a8a8abcca40596bc6dfe534ee47362cda727130311f362396019bac084dc277e"
+    },
+    "benchstat/stage8b/final-2d6187d-run1/generators-vs-php-amd64/generators-vs-php-amd64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/generators-vs-php-amd64/generators-vs-php-amd64.php.txt",
+      "sha256": "4a7807ede20953548bc906b4f8214e956a213131e764950d297cbb8ae1e55449"
+    },
+    "benchstat/stage8b/final-2d6187d-run1/generators-vs-php-amd64/generators-vs-php-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/generators-vs-php-amd64/generators-vs-php-amd64.system.txt",
+      "sha256": "48563b3601d370db20988d560f993ddc59d07d513c0a124d489425a76d00f851"
+    },
+    "benchstat/stage8b/final-2d6187d-run1/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt",
+      "sha256": "2aae82e8a1a56bc229472b17e9d616af1ce453072c143bb6afbbb1c02a845026"
+    },
+    "benchstat/stage8b/final-2d6187d-run1/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt",
+      "sha256": "18dbf14ddb14ec186eb8813be3e4cfae206a6d6b45c3b0edd0c9fc36b539f723"
+    },
+    "benchstat/stage8b/final-2d6187d-run1/generators-vs-php-arm64/generators-vs-php-arm64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/generators-vs-php-arm64/generators-vs-php-arm64.php.txt",
+      "sha256": "bfb40ee343c5bc3d3c3d8bed22db96dc1d7ab8dd5e0f9b9887c5c98918c577d5"
+    },
+    "benchstat/stage8b/final-2d6187d-run1/generators-vs-php-arm64/generators-vs-php-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/generators-vs-php-arm64/generators-vs-php-arm64.system.txt",
+      "sha256": "6bb978b147bdfd5f7d95cd95c8c749b0ba37228a2779d542f7f49932413cb206"
+    },
+    "benchstat/stage8b/final-2d6187d-run1/vm-stage8b/vm-stage8b.after.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/vm-stage8b/vm-stage8b.after.txt",
+      "sha256": "1c294cf912946d263f7e8ef845706aed1d241416fb4fcf9c90af4819a8b459f6"
+    },
+    "benchstat/stage8b/final-2d6187d-run1/vm-stage8b/vm-stage8b.before.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/vm-stage8b/vm-stage8b.before.txt",
+      "sha256": "1acf6766df162c099ddf99a716185e97a89467e365667204ffb6b3eb81c29565"
+    },
+    "benchstat/stage8b/final-2d6187d-run1/vm-stage8b/vm-stage8b.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/vm-stage8b/vm-stage8b.benchstat.txt",
+      "sha256": "38575ac2625a367259381508b83b5b21edbf10e3f20af6c8341e72ffd65640b4"
+    },
+    "benchstat/stage8b/final-2d6187d-run1/vm-stage8b/vm-stage8b.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run1/vm-stage8b/vm-stage8b.system.txt",
+      "sha256": "43e0941e3a2a2b43935ed7eaf0bff3acdae1b1949292038791d627ed21577691"
+    },
+    "benchstat/stage8b/final-2d6187d-run2/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run2/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt",
+      "sha256": "f9b666168d327294ccd6389a5eafde689fe71c7496b2cbf54ae523826995a99c"
+    },
+    "benchstat/stage8b/final-2d6187d-run2/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run2/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt",
+      "sha256": "64b678e66874a4b9fc3eb7eb550f1e3290d36fecf7747db491cddb7d56be7d94"
+    },
+    "benchstat/stage8b/final-2d6187d-run2/generators-vs-php-amd64/generators-vs-php-amd64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run2/generators-vs-php-amd64/generators-vs-php-amd64.php.txt",
+      "sha256": "173a08a8503deca13281b75ec5649d42dfd9f0527a053fe5812c43b11de9e405"
+    },
+    "benchstat/stage8b/final-2d6187d-run2/generators-vs-php-amd64/generators-vs-php-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run2/generators-vs-php-amd64/generators-vs-php-amd64.system.txt",
+      "sha256": "0820d88e9ea7640beef0c75411638a651bfaa9c740a1dc116dcefac155c2d934"
+    },
+    "benchstat/stage8b/final-2d6187d-run2/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run2/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt",
+      "sha256": "e104924b64635815a688ed75644769c46c21c438a599769bc6068db12d782432"
+    },
+    "benchstat/stage8b/final-2d6187d-run2/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run2/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt",
+      "sha256": "a086f135071df723ebd61b2e7968baa4d8d86a4606fc32e1f00a87dac5c1e4ce"
+    },
+    "benchstat/stage8b/final-2d6187d-run2/generators-vs-php-arm64/generators-vs-php-arm64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run2/generators-vs-php-arm64/generators-vs-php-arm64.php.txt",
+      "sha256": "f547e0b7d2f28b0e77417dbc297e6fc5ac06410caf03437051fa18f00b27a8b8"
+    },
+    "benchstat/stage8b/final-2d6187d-run2/generators-vs-php-arm64/generators-vs-php-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run2/generators-vs-php-arm64/generators-vs-php-arm64.system.txt",
+      "sha256": "6bb978b147bdfd5f7d95cd95c8c749b0ba37228a2779d542f7f49932413cb206"
+    },
+    "benchstat/stage8b/final-2d6187d-run2/vm-stage8b/vm-stage8b.after.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run2/vm-stage8b/vm-stage8b.after.txt",
+      "sha256": "69fb310fce69b51ae26dbbc3663a4f168040ff7657d8a1634cf419314ec2f798"
+    },
+    "benchstat/stage8b/final-2d6187d-run2/vm-stage8b/vm-stage8b.before.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run2/vm-stage8b/vm-stage8b.before.txt",
+      "sha256": "a403ee2faddb4505dc9d02870f46f8d84762bca7086d950bce3d884e1acdb59c"
+    },
+    "benchstat/stage8b/final-2d6187d-run2/vm-stage8b/vm-stage8b.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run2/vm-stage8b/vm-stage8b.benchstat.txt",
+      "sha256": "539439ef87b11fc8d196429cbae2840b274aebbeac69b403fbf6385318e164b0"
+    },
+    "benchstat/stage8b/final-2d6187d-run2/vm-stage8b/vm-stage8b.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/final-2d6187d-run2/vm-stage8b/vm-stage8b.system.txt",
+      "sha256": "b153060f23c309395b628c0bb674dc5c1851608f70a6577def3e9a4c912f84e8"
+    },
+    "benchstat/stage8b/generator-frames/generator-frames.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/generator-frames/generator-frames.benchstat.txt",
+      "sha256": "e8f878d645800656ada2b73d62732ab89a62f81bed78cebc5adddd3d1e069de1"
+    },
+    "benchstat/stage8b/generator-frames/generator-frames.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/generator-frames/generator-frames.system.txt",
+      "sha256": "9a67e18e64ab78f14c1a59b4d7dcaf8c4e2574423c39b2a56c4ad498482d9c46"
+    },
+    "benchstat/stage8b/generator-frames/generator-frames.txt": {
+      "path": "W-17-vm/benchstat/stage8b/generator-frames/generator-frames.txt",
+      "sha256": "149900b740bfaa80dc9eb2c11c8c6a47a00e95f56d35003c21f3d3885dc4b0df"
+    },
+    "benchstat/stage8b/profile-foreach/foreach.txt": {
+      "path": "W-17-vm/benchstat/stage8b/profile-foreach/foreach.txt",
+      "sha256": "67b73604dc26e6c1a22c9fd2f680cf7deb4b3540d66208df5f176a566e56596a"
+    },
+    "benchstat/stage8b/profile-foreach/group.py": {
+      "path": "W-17-vm/benchstat/stage8b/profile-foreach/group.py",
+      "sha256": "c4df9167577e271c328baa827cbcd46e8169f807dc82f01cbef0b3e2b3129ab9"
+    },
+    "benchstat/stage8b/run1-f141267/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/run1-f141267/generators-vs-php-amd64/generators-vs-php-amd64.benchstat.txt",
+      "sha256": "3d5904b111274096bf3cb5ed3b88d851610050e90fd6d013523807d6e4bbc6fe"
+    },
+    "benchstat/stage8b/run1-f141267/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/run1-f141267/generators-vs-php-amd64/generators-vs-php-amd64.phego.txt",
+      "sha256": "88c07ad03b766d7980395dc71d2d55f00b8346c93e5248ad9dde0e7892c6d900"
+    },
+    "benchstat/stage8b/run1-f141267/generators-vs-php-amd64/generators-vs-php-amd64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/run1-f141267/generators-vs-php-amd64/generators-vs-php-amd64.php.txt",
+      "sha256": "a4fd038994286850020fa351ebb61d8a596c836cccb1581964fe90a9250ed12b"
+    },
+    "benchstat/stage8b/run1-f141267/generators-vs-php-amd64/generators-vs-php-amd64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/run1-f141267/generators-vs-php-amd64/generators-vs-php-amd64.system.txt",
+      "sha256": "81768e3d5ac18c22eeb5784ea9ae1154682b9f2a6c49bfda2672152fdd4ff69c"
+    },
+    "benchstat/stage8b/run1-f141267/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/run1-f141267/generators-vs-php-arm64/generators-vs-php-arm64.benchstat.txt",
+      "sha256": "3fffd7da2d36f8b104ef1f032164a62d278e041fe0f00418fca774a479df3478"
+    },
+    "benchstat/stage8b/run1-f141267/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt": {
+      "path": "W-17-vm/benchstat/stage8b/run1-f141267/generators-vs-php-arm64/generators-vs-php-arm64.phego.txt",
+      "sha256": "ece32acb02496584a8c3be4d3139545e81a8c197b641e385394c6cb89e154716"
+    },
+    "benchstat/stage8b/run1-f141267/generators-vs-php-arm64/generators-vs-php-arm64.php.txt": {
+      "path": "W-17-vm/benchstat/stage8b/run1-f141267/generators-vs-php-arm64/generators-vs-php-arm64.php.txt",
+      "sha256": "7ac6732768410d669a00d4259f33aa75918a5c205227f1228fdfab8cd32a9911"
+    },
+    "benchstat/stage8b/run1-f141267/generators-vs-php-arm64/generators-vs-php-arm64.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/run1-f141267/generators-vs-php-arm64/generators-vs-php-arm64.system.txt",
+      "sha256": "a5e07cf4de1d3da75e40862e2c958e103e22107d5e42f95b1cdaf4f66724c56e"
+    },
+    "benchstat/stage8b/run1-f141267/vm-stage8b/vm-stage8b.after.txt": {
+      "path": "W-17-vm/benchstat/stage8b/run1-f141267/vm-stage8b/vm-stage8b.after.txt",
+      "sha256": "6ec43c9447f2a62441d9fc67a4763c6f42ce31037ee3d3abc495336a05afe30c"
+    },
+    "benchstat/stage8b/run1-f141267/vm-stage8b/vm-stage8b.before.txt": {
+      "path": "W-17-vm/benchstat/stage8b/run1-f141267/vm-stage8b/vm-stage8b.before.txt",
+      "sha256": "84a114561a749a17a23f6c37983c98a274837516dc07e0233a4a7ae7bf7f0127"
+    },
+    "benchstat/stage8b/run1-f141267/vm-stage8b/vm-stage8b.benchstat.txt": {
+      "path": "W-17-vm/benchstat/stage8b/run1-f141267/vm-stage8b/vm-stage8b.benchstat.txt",
+      "sha256": "ab64bcc18c9461999a1ca39d8209f7798675468bdd77ddf39b133e8abf942b89"
+    },
+    "benchstat/stage8b/run1-f141267/vm-stage8b/vm-stage8b.system.txt": {
+      "path": "W-17-vm/benchstat/stage8b/run1-f141267/vm-stage8b/vm-stage8b.system.txt",
+      "sha256": "4037d472e772e4948de16e194df6a6f52e93fe6e35d62c95882e1df3da90fc57"
+    },
     "local/differential.log": {
       "path": "W-17-vm/local/differential.log",
-      "sha256": "5273b788167c533d921c2bd5731a4635b4e5082e4432a0860de54f308eab997f"
+      "sha256": "7fcf8c3d74d34b6f130341bc3ebe852ab1fdb1722dd583f21da22b6402ed383d"
     },
     "local/go-test.log": {
       "path": "W-17-vm/local/go-test.log",
-      "sha256": "f9e5e6c74b2ad476959997232ca69be63ba789a3c3bf8c9f559b71ac7be9013b"
+      "sha256": "63330eace0722c2aad340192f34fc27f0abe39044e7d419e6c2d043b00e2e802"
     },
     "local/race.log": {
       "path": "W-17-vm/local/race.log",
-      "sha256": "53af6037e77292e19ef998a77a66fbf1e62e0267be3e50bfe699e02222f815df"
+      "sha256": "0b9cad17787f6038b2d5dec2c70e0a88bf18f17535685fa0561ad9568e7ba05d"
     },
     "stage2/random-differential.txt": {
       "path": "W-17-vm/stage2/random-differential.txt",
@@ -910,6 +1432,274 @@
     "stage8/review3-before-fix/p5_k4.php.out": {
       "path": "W-17-vm/stage8/review3-before-fix/p5_k4.php.out",
       "sha256": "b990a566a83e9d6e4ee98e0c2cc86a210c438ec6e21f737d0260809fd09123b8"
+    },
+    "stage8b/main-before-fix/w17-arm64.txt": {
+      "path": "W-17-vm/stage8b/main-before-fix/w17-arm64.txt",
+      "sha256": "94fae40d37c89928662e574d3a26991a9d5670ad70c911bd8d81a3e3b8dc456b"
+    },
+    "stage8b/review-before-fix/w17-arm64.txt": {
+      "path": "W-17-vm/stage8b/review-before-fix/w17-arm64.txt",
+      "sha256": "b9cee44acc884d92f8f163b909258af9c0a8a3690411a053c0c3590d68bc141f"
+    },
+    "stage8b/review2/A.new.diff": {
+      "path": "W-17-vm/stage8b/review2/A.new.diff",
+      "sha256": "b249eed1b05df289c3316572dfa6db51fdee526e47c15abcca510b26a6eaa78f"
+    },
+    "stage8b/review2/A.new.txt": {
+      "path": "W-17-vm/stage8b/review2/A.new.txt",
+      "sha256": "5c94e3dc57e1ec67f35baafadb45feb02bf809ef142010c109a090758d6a54e6"
+    },
+    "stage8b/review2/A.old.diff": {
+      "path": "W-17-vm/stage8b/review2/A.old.diff",
+      "sha256": "b249eed1b05df289c3316572dfa6db51fdee526e47c15abcca510b26a6eaa78f"
+    },
+    "stage8b/review2/A.old.txt": {
+      "path": "W-17-vm/stage8b/review2/A.old.txt",
+      "sha256": "5c94e3dc57e1ec67f35baafadb45feb02bf809ef142010c109a090758d6a54e6"
+    },
+    "stage8b/review2/A.php.txt": {
+      "path": "W-17-vm/stage8b/review2/A.php.txt",
+      "sha256": "9cc423ff6450a34b1734ef36e996cab9645039eed5234a9b7b6423e2afe3d5a4"
+    },
+    "stage8b/review2/AB.new.diff": {
+      "path": "W-17-vm/stage8b/review2/AB.new.diff",
+      "sha256": "488783be8fbbc168c26b8f44ed49c51cdc21ee2ed3c7eade8ba6539f445d8f40"
+    },
+    "stage8b/review2/AB.new.txt": {
+      "path": "W-17-vm/stage8b/review2/AB.new.txt",
+      "sha256": "32d647921528f1aa59b33cd6f9c5a3de62ce7e93a149d6bb52cff7ef407b0673"
+    },
+    "stage8b/review2/AB.old.diff": {
+      "path": "W-17-vm/stage8b/review2/AB.old.diff",
+      "sha256": "488783be8fbbc168c26b8f44ed49c51cdc21ee2ed3c7eade8ba6539f445d8f40"
+    },
+    "stage8b/review2/AB.old.txt": {
+      "path": "W-17-vm/stage8b/review2/AB.old.txt",
+      "sha256": "32d647921528f1aa59b33cd6f9c5a3de62ce7e93a149d6bb52cff7ef407b0673"
+    },
+    "stage8b/review2/AB.php.txt": {
+      "path": "W-17-vm/stage8b/review2/AB.php.txt",
+      "sha256": "30998156904d3cce4a8ecd29a7ea412b03b048c6d699dbb2027c5a188fe44d15"
+    },
+    "stage8b/review2/C.new.txt": {
+      "path": "W-17-vm/stage8b/review2/C.new.txt",
+      "sha256": "55c1d27706e866d997c8c4023b0bfc03bd99ac2f236c77c7615c48926b7a5fcc"
+    },
+    "stage8b/review2/C.old.txt": {
+      "path": "W-17-vm/stage8b/review2/C.old.txt",
+      "sha256": "55c1d27706e866d997c8c4023b0bfc03bd99ac2f236c77c7615c48926b7a5fcc"
+    },
+    "stage8b/review2/C.php.txt": {
+      "path": "W-17-vm/stage8b/review2/C.php.txt",
+      "sha256": "d32155c0d49ae00eb6fd4f691cd48d72745ceefff5bc90134d14204c88e77033"
+    },
+    "stage8b/review2/E.new.txt": {
+      "path": "W-17-vm/stage8b/review2/E.new.txt",
+      "sha256": "15ed26b0524f281593e495be977332e11705909e33f5f1f2771c094f03c0cb18"
+    },
+    "stage8b/review2/E.old.txt": {
+      "path": "W-17-vm/stage8b/review2/E.old.txt",
+      "sha256": "15ed26b0524f281593e495be977332e11705909e33f5f1f2771c094f03c0cb18"
+    },
+    "stage8b/review2/E.php.txt": {
+      "path": "W-17-vm/stage8b/review2/E.php.txt",
+      "sha256": "b4e169347ef752af9bbfe15c2a02b771015d8f0fd932807335963871b7693f84"
+    },
+    "stage8b/review2/P.new.diff": {
+      "path": "W-17-vm/stage8b/review2/P.new.diff",
+      "sha256": "f8b3980bff41e5e3dc01058038c7423f5ab81de8f7c50af2cf95fdc11cf8afe7"
+    },
+    "stage8b/review2/P.new.txt": {
+      "path": "W-17-vm/stage8b/review2/P.new.txt",
+      "sha256": "9427c4622fcfba86cb49c276322b86f91629a365da1f931e1ffa4ad7cf3d625c"
+    },
+    "stage8b/review2/P.old.txt": {
+      "path": "W-17-vm/stage8b/review2/P.old.txt",
+      "sha256": "9427c4622fcfba86cb49c276322b86f91629a365da1f931e1ffa4ad7cf3d625c"
+    },
+    "stage8b/review2/P.php.txt": {
+      "path": "W-17-vm/stage8b/review2/P.php.txt",
+      "sha256": "01d2ae31ed3b386649941cc9479a6a1c9ae83a48fa318502bc0b8bb03c3aeccd"
+    },
+    "stage8b/review2/deep/d1_chain.php": {
+      "path": "W-17-vm/stage8b/review2/deep/d1_chain.php",
+      "sha256": "69749da10e0ea5a54f1be4c92dbb475892558db433393c92126e49b58483eb99"
+    },
+    "stage8b/review2/deep/d2_foreach_rec.php": {
+      "path": "W-17-vm/stage8b/review2/deep/d2_foreach_rec.php",
+      "sha256": "dd3ed77b41b25986e118cf5d34c74f991cc28462f462d8cfeed127382ea617d4"
+    },
+    "stage8b/review2/deep/d3_method_rec.php": {
+      "path": "W-17-vm/stage8b/review2/deep/d3_method_rec.php",
+      "sha256": "4661e3386282cd83b78cddbda813bb24c7db7ac07c3eb46852fab0a35fa7cf56"
+    },
+    "stage8b/review2/php/a01_send_dtor_reentry.php": {
+      "path": "W-17-vm/stage8b/review2/php/a01_send_dtor_reentry.php",
+      "sha256": "0e1cbb962c804723875c7a9d473c4e3d345f1810ac3096d850e20ad8666b21cd"
+    },
+    "stage8b/review2/php/a02_result_dtor_resumes_same.php": {
+      "path": "W-17-vm/stage8b/review2/php/a02_result_dtor_resumes_same.php",
+      "sha256": "86a1ec8bb269797b6248617e7a6eba02c94bdaa52721ffec61fd6c06840c50ca"
+    },
+    "stage8b/review2/php/a03_throw_caught_yields.php": {
+      "path": "W-17-vm/stage8b/review2/php/a03_throw_caught_yields.php",
+      "sha256": "3bb6a6c9f4a079ffc2e4bcab33dc4ceffbc06051aa48c987069ca652a00707ec"
+    },
+    "stage8b/review2/php/a04_send_into_delegate_of_other.php": {
+      "path": "W-17-vm/stage8b/review2/php/a04_send_into_delegate_of_other.php",
+      "sha256": "f871510d3c505dd0cb2f01c2228e5246e6998c70702c84751f511a5871089b75"
+    },
+    "stage8b/review2/php/a05_running.php": {
+      "path": "W-17-vm/stage8b/review2/php/a05_running.php",
+      "sha256": "95a637da135be4d3a599b5c081df586b4867259fdc5b09acf28eaa2ab8b38e67"
+    },
+    "stage8b/review2/php/a06_foreach_forms.php": {
+      "path": "W-17-vm/stage8b/review2/php/a06_foreach_forms.php",
+      "sha256": "fb8d6c9d723f35b8e9a891359f3b187d827c301b9fec3f2cb6c44e7acebfdc49"
+    },
+    "stage8b/review2/php/a07_return_finally.php": {
+      "path": "W-17-vm/stage8b/review2/php/a07_return_finally.php",
+      "sha256": "911cb3e2a1d04f365bb84ca65b5320e0364bbf048fbfebb6f52e886aabeed8b5"
+    },
+    "stage8b/review2/php/a08_uncaught_trace_next.php": {
+      "path": "W-17-vm/stage8b/review2/php/a08_uncaught_trace_next.php",
+      "sha256": "b71f62f7d7d69be53a6fa35f993ca32d554912159cf17a7378094bbf763e4974"
+    },
+    "stage8b/review2/php/a09_uncaught_trace_send.php": {
+      "path": "W-17-vm/stage8b/review2/php/a09_uncaught_trace_send.php",
+      "sha256": "26d479f0902ee680377a396e1aba9cfdd9dd1ca819c2d5370bb8a5236deb31f9"
+    },
+    "stage8b/review2/php/a10_uncaught_trace_foreach.php": {
+      "path": "W-17-vm/stage8b/review2/php/a10_uncaught_trace_foreach.php",
+      "sha256": "d164bd599471a518b8dd3dd57bbe777aa35ca026d057aaf892b8c85b31c83b9a"
+    },
+    "stage8b/review2/php/a11_destruct_gen.php": {
+      "path": "W-17-vm/stage8b/review2/php/a11_destruct_gen.php",
+      "sha256": "4343ebcc367ef42f125b7aa8de4d21239d9fa67b227cc516cd73887b1151e529"
+    },
+    "stage8b/review2/php/a12_kill_dtor_after_resume.php": {
+      "path": "W-17-vm/stage8b/review2/php/a12_kill_dtor_after_resume.php",
+      "sha256": "0794876873f527dffb456d72b9948078d20e8349a1b52950d270a4a096ec1510"
+    },
+    "stage8b/review2/php/b01_exit_in_method_resume.php": {
+      "path": "W-17-vm/stage8b/review2/php/b01_exit_in_method_resume.php",
+      "sha256": "5a62ab768f94d9c2229230968e69ac1d85d41c15d71a23a93b3d49a78e515f6c"
+    },
+    "stage8b/review2/php/b02_exit_in_foreach_delegate.php": {
+      "path": "W-17-vm/stage8b/review2/php/b02_exit_in_foreach_delegate.php",
+      "sha256": "6fed89345040ab8a67a68f8e9b15bb50628520d9e6067f338e71b0c279679e61"
+    },
+    "stage8b/review2/php/b03_fatal_in_gen.php": {
+      "path": "W-17-vm/stage8b/review2/php/b03_fatal_in_gen.php",
+      "sha256": "a1b449569a8a751aac792f7a987effc92c17cc39107f298aef2fc0aec2edf3ea"
+    },
+    "stage8b/review2/php/b04_deep_yieldfrom.php": {
+      "path": "W-17-vm/stage8b/review2/php/b04_deep_yieldfrom.php",
+      "sha256": "2a5d84ed356ee784e3f744c0c4510a60e03f043fc1ebdc3efae4453a90d7ecbe"
+    },
+    "stage8b/review2/php/b05_throw_into_delegate_tree.php": {
+      "path": "W-17-vm/stage8b/review2/php/b05_throw_into_delegate_tree.php",
+      "sha256": "90438da28f48c9c3b7cf32bfc926c79af4e5ab76c5e470a148bc43d731798c1a"
+    },
+    "stage8b/review2/php/b06_finally_yield_destroy.php": {
+      "path": "W-17-vm/stage8b/review2/php/b06_finally_yield_destroy.php",
+      "sha256": "6a1664bf54b37be4e3a5d0453fdb3ce78f2d17e3fb8d6da8141d9874f34d5020"
+    },
+    "stage8b/review2/php/b07_iter_throws_in_foreach.php": {
+      "path": "W-17-vm/stage8b/review2/php/b07_iter_throws_in_foreach.php",
+      "sha256": "86a7dc1b6c6d71556af6df7c458c41296540165d3e0583c663ee3d39e5466d1d"
+    },
+    "stage8b/review2/php/b08_gen_dtor_in_dest_reg.php": {
+      "path": "W-17-vm/stage8b/review2/php/b08_gen_dtor_in_dest_reg.php",
+      "sha256": "1c15835bfffe6648129fc070d044e4bcff0b2c41bdc0dd1ee1d65c75eea467cd"
+    },
+    "stage8b/review2/php/b09_yield_from_gen_already_init.php": {
+      "path": "W-17-vm/stage8b/review2/php/b09_yield_from_gen_already_init.php",
+      "sha256": "8a12c5c90135652b915f6b57d3f4a5210666bb424a2c21dff4faadeab1c81e01"
+    },
+    "stage8b/review2/php/b10_closed_gen_exc.php": {
+      "path": "W-17-vm/stage8b/review2/php/b10_closed_gen_exc.php",
+      "sha256": "d431b937b7e1fc0d59ae26ebc5c7e71943e1163369f4c230ed47e9f42f1a352e"
+    },
+    "stage8b/review2/php/c01_dtor_throws_on_gen_return.php": {
+      "path": "W-17-vm/stage8b/review2/php/c01_dtor_throws_on_gen_return.php",
+      "sha256": "36db372005a18c6318ae5b87715536ed9f5c9e87ff86eef6335609d07c936758"
+    },
+    "stage8b/review2/php/c02_dtor_throws_on_result_reg.php": {
+      "path": "W-17-vm/stage8b/review2/php/c02_dtor_throws_on_result_reg.php",
+      "sha256": "b80f5ea872745a46b3f806652b71ee2eed0b17104adc27845ab4b390c5b54e61"
+    },
+    "stage8b/review2/php/c03_dtor_exit_in_kill.php": {
+      "path": "W-17-vm/stage8b/review2/php/c03_dtor_exit_in_kill.php",
+      "sha256": "c955b5b41d9fe220482e62d3ed11452ebd6c552ebeb8f3a5abb74f81cff172dc"
+    },
+    "stage8b/review2/php/c04_dtor_exit_on_return.php": {
+      "path": "W-17-vm/stage8b/review2/php/c04_dtor_exit_on_return.php",
+      "sha256": "f00028e0d3fe1dfe19101037ab74a6129c3e1a7a53b0baeb1bcdcc7c616ddc9b"
+    },
+    "stage8b/review2/php/c05_throw_method_rethrow_trace.php": {
+      "path": "W-17-vm/stage8b/review2/php/c05_throw_method_rethrow_trace.php",
+      "sha256": "38f72b03652695dc2c6ddd8bdd9060ce1e52aeaacb6e26b8d5c2b4d9e88dbffb"
+    },
+    "stage8b/review2/php/c06_genret_in_dest_reg.php": {
+      "path": "W-17-vm/stage8b/review2/php/c06_genret_in_dest_reg.php",
+      "sha256": "d55e0f62710d366eca63064304763536b54e694ec6c787d71f0a56371b1e0b3a"
+    },
+    "stage8b/review2/php/c07_nested_resume_in_dtor_during_iter.php": {
+      "path": "W-17-vm/stage8b/review2/php/c07_nested_resume_in_dtor_during_iter.php",
+      "sha256": "fb5550f113530c0001683b1b40c423532150dc9db7d4533814441ab1599c09b0"
+    },
+    "stage8b/review2/php/c08_yield_in_finally_during_throw.php": {
+      "path": "W-17-vm/stage8b/review2/php/c08_yield_in_finally_during_throw.php",
+      "sha256": "02bf7261235aa731190c4ad6730537dd1cdd58eda023fd261db83338ce2ba3ec"
+    },
+    "stage8b/review2/php/e01_methods_over_yf_array.php": {
+      "path": "W-17-vm/stage8b/review2/php/e01_methods_over_yf_array.php",
+      "sha256": "d702ccddf81ef09e1badb6de519e322f4fe223284412263353934dda28a3d1ad"
+    },
+    "stage8b/review2/php/e02_rewind_and_atfirst.php": {
+      "path": "W-17-vm/stage8b/review2/php/e02_rewind_and_atfirst.php",
+      "sha256": "c60170dcdefcdad2ed8e2f561b057d03d8bb84e27dd3d6862afdda7c40f654c0"
+    },
+    "stage8b/review2/probe_test.go.txt": {
+      "path": "W-17-vm/stage8b/review2/probe_test.go.txt",
+      "sha256": "efd8395d6d144c9335be562909a44d7efa369227404aa33f54618b369b338048"
+    },
+    "stage8b/review2/run.sh": {
+      "path": "W-17-vm/stage8b/review2/run.sh",
+      "sha256": "b58a3588024609e04b06352db01d935912ccfb058f618a0b98b0ff171790d5bf"
+    },
+    "stage8b/review2/sw.new.txt": {
+      "path": "W-17-vm/stage8b/review2/sw.new.txt",
+      "sha256": "6b7649b8910b3748126ffab372b8a59f96f467c8f7f04967c7d5cfded8de5bba"
+    },
+    "stage8b/review2/swc.new.txt": {
+      "path": "W-17-vm/stage8b/review2/swc.new.txt",
+      "sha256": "7eaa1fdf874534aaa12487ef1d9485bb75d50ff9808edaa544bd4d6462325809"
+    },
+    "stage8b/review2/swe.new.txt": {
+      "path": "W-17-vm/stage8b/review2/swe.new.txt",
+      "sha256": "df773056cbafc6ca93e69691de4eaddb4bcce6fe7c2dbb4bbc121d57a6394466"
+    },
+    "stage8b/review2/sweep-sha256.txt": {
+      "path": "W-17-vm/stage8b/review2/sweep-sha256.txt",
+      "sha256": "0224174278b9e59f887b6047b96e42aa8872add56ac44cf2fd98ca34acd02a2b"
+    },
+    "stage8b/review2/sweep_test.go.txt": {
+      "path": "W-17-vm/stage8b/review2/sweep_test.go.txt",
+      "sha256": "267419ec5ecb4605bc8956443c48472d51c0eaacf82a0c223b424e1e9ecf7bf7"
+    },
+    "stage8b/stage8-costs/executioncall-and-bytes.txt": {
+      "path": "W-17-vm/stage8b/stage8-costs/executioncall-and-bytes.txt",
+      "sha256": "8137ed10febf333331ee8542b0ecb97e4715f0825ac59a40a734d2b324f4f94e"
+    },
+    "stage8b/stage8-costs/norm.py": {
+      "path": "W-17-vm/stage8b/stage8-costs/norm.py",
+      "sha256": "20e503332cd0637467ecf0b324e40ed113c2be6f34df411d2e615630dd0fb0bf"
+    },
+    "stage8b/stage8-costs/size_test.go.txt": {
+      "path": "W-17-vm/stage8b/stage8-costs/size_test.go.txt",
+      "sha256": "b386634d66ac93b8c3543f4a4351ece8eed7d7ffc7c18381783a04f3a69c0dc0"
     }
   }
 }

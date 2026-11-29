@@ -1,0 +1,39 @@
+# Machine code of the BenchmarkExecutionCall path, 100cfbb (before stage 8) against b1372a1 (stage 8)
+# GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go test -c ./internal/runtime on each exported tree (git archive <rev> -- go.mod internal diag), go1.26.5
+# go tool objdump -s '(*execution).(callInScope|invoke|local)|BenchmarkExecutionCall' and '(*execution).check|(*heap).unset', normalized by norm.py (addresses and immediates as X, source lines dropped)
+
+instruction differences, call path: 4 of     2434 lines:
+2081c2081
+<  LEAQ runtime.zerobase(SB), BX
+---
+>  LEAQ X(IP), BX
+2106c2106
+<  LEAQ runtime.zerobase(SB), BX
+---
+>  LEAQ X(IP), BX
+
+instruction differences, check and unset: 0 of      221 lines
+
+# function addresses (go tool nm) and their offset in a 64-byte line
+old:
+  (*execution).callInScope                           6abee0 mod64=32
+  (*execution).check                                 6b1440 mod64=0
+  (*execution).invoke                                6b1740 mod64=0
+  (*execution).local                                 6af580 mod64=0
+  (*execution).run                                   6a9780 mod64=0
+  (*heap).unset                                      6bba20 mod64=32
+  BenchmarkExecutionCall.func2                       7c54e0 mod64=32
+  BenchmarkExecutionCall.func2.1                     7c5660 mod64=32
+new:
+  (*execution).callInScope                           6dd380 mod64=0
+  (*execution).check                                 6e28e0 mod64=32
+  (*execution).invoke                                6e2be0 mod64=32
+  (*execution).local                                 6e0a20 mod64=32
+  (*execution).run                                   6dac20 mod64=32
+  (*heap).unset                                      6ecf00 mod64=0
+  BenchmarkExecutionCall.func2                       80e4a0 mod64=32
+  BenchmarkExecutionCall.func2.1                     80e620 mod64=32
+
+# go test -run TestPrintSizes with size_test.go overlaid (darwin/arm64 host, 64-bit sizes)
+100cfbb: vmFrame=272 vmState=1144 object=104 execution=1120 heap=424
+b1372a1: vmFrame=280 vmState=1232 object=112 execution=1120 heap=424
