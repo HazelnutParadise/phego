@@ -296,8 +296,10 @@ func (h *heap) release(v value) error {
 		v.object.refcount--
 		return nil
 	}
-	if err := h.claimValues(v); err != nil {
-		return err
+	if !h.owned(&v) {
+		if err := h.claimValues(v); err != nil {
+			return err
+		}
 	}
 	switch v.kind {
 	case valueResource:
@@ -566,8 +568,10 @@ func (h *heap) assignPHP(slot *value, v value, strict bool) error {
 	if err := h.runtimeCheck(); err != nil {
 		return err
 	}
-	if err := h.claimValues(*slot, v); err != nil {
-		return err
+	if !h.owned(slot) || !h.owned(&v) {
+		if err := h.claimValues(*slot, v); err != nil {
+			return err
+		}
 	}
 	v = v.deref()
 	if v.kind == valueResource {
