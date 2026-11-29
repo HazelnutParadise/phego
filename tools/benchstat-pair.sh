@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Compares benchmarks of ./internal/runtime between two commits with
 # benchstat. Each commit is exported and built into its own test binary; the
-# two binaries then run alternately, one sample per round, so that load
-# changes on the machine reach both sides alike.
+# two binaries then run alternately, one sample per round and the first
+# side changing every round, so that load changes on the machine reach both
+# sides alike.
 #
 # Usage: benchstat-pair.sh NAME BEFORE AFTER BENCH_REGEX ROUNDS OUT_DIR [BENCH_FILE...]
 #   BENCH_FILE  benchmark source files copied from AFTER into BEFORE, for
@@ -33,7 +34,10 @@ for side in before after; do
   } > "$out/$name.$side.txt"
 done
 for ((round = 1; round <= rounds; round++)); do
-  for side in before after; do
+  # The side that runs first alternates, so neither always follows the other.
+  order="before after"
+  if ((round % 2 == 0)); then order="after before"; fi
+  for side in $order; do
     (cd "$work/$side/internal/runtime" && "$work/$side.test" -test.run '^$' -test.bench "$bench" -test.benchmem -test.count 1) >> "$out/$name.$side.txt"
   done
 done
