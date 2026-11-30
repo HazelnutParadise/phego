@@ -70,6 +70,23 @@ var quickPrograms = []struct{ name, src string }{
 	{"overflow", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $a = 9223372036854775800; for ($i = 0; $i < 12; $i++) { $a = $a + 1; echo $a, "\n"; } $b = -9223372036854775800; for ($i = 0; $i < 12; $i++) { $b = $b - 1; } d($b); $c = 3037000499; $c = $c * $c; d($c); $c = $c * 3; d($c); $i = 9223372036854775806; $i++; d($i); $i++; d($i); $j = -9223372036854775807; $j--; d($j); $j--; d($j); } run();`},
 	{"modulo", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $x = 7; $z = 0; $m = -1; d($x % $m); try { d($x % $z); } catch (DivisionByZeroError $e) { echo $e->getMessage(), "\n"; } $n = -9223372036854775807 - 1; d($n % $m); } run();`},
 	{"floats", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $s = 0.5; for ($i = 0; $i < 10; $i++) { $s = $s + $i; $t = $i * 1.5; if ($t < $s) { $s = $s - 1; } } d($s); $a = "5"; $b = $a + 1; d($b); $c = null; $d = $c + 2; d($d); $e = true; d($e + $e); } run();`},
+	{"calls", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
+function two($a, $b) { return $a . "|" . $b; }
+function dflt($a, $b = 5) { return $a + $b; }
+function typed(int $a, $b) { return $a + $b; }
+function byref(&$a, $b) { $a = $a + $b; }
+function many($a, $b, $c, $e) { $a = $a + $b; return $a + $c + $e; }
+function fact($n, $acc) { if ($n < 2) { return $acc; } $m = $n - 1; $a2 = $acc * $n; return fact($m, $a2); }
+function keep($a, $b) { static $k = 0; $k = $k + $a; $g = function () use ($a, $b) { return $a . $b; }; return $g() . $k; }
+class D { function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }
+function hold($o, $x) { echo "in\n"; return $x; }
+function drop($o, $x) { $o = $x; echo "dropped\n"; return $o; }
+function run() { $i = 1; $s = "s"; $f = 1.5; $n = null; $t = true; $arr = [1, 2];
+echo two($i, $s), " ", two($f, $n), " ", two($t, $i), "\n"; echo two($u, $i), "\n"; $r = &$i; echo two($r, $i), "\n"; echo two($arr, $i), "\n";
+echo dflt($i), dflt($i, $i), typed($i, $i), "\n"; byref($i, $f); d($i); echo many($i, $i, $i, $i), "\n"; echo fact($arr[1], $arr[0]), fact($f, $t), "\n"; $six = 6; $one = 1; echo fact($six, $one), "\n"; echo keep($six, $s), keep($one, $s), "\n";
+$o = new D(1); echo hold($o, $six), "\n"; $o = null; echo "after\n"; $p = new D(2); echo drop($p, $six), "\n"; $p = null; echo "after2\n";
+try { echo two($six), "\n"; } catch (ArgumentCountError $e) { echo $e->getMessage(), "\n"; } try { echo typed($s, $six), "\n"; } catch (TypeError $e) { echo $e->getMessage(), "\n"; } }
+run();`},
 	{"undefined", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $s = $u + 1; d($s); $t = 2 * $w; d($t); if ($q < 3) { echo "lt\n"; } $z++; d($z); $y--; d($y); } run();`},
 	{"references", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $i = 0; $r = &$i; for ($k = 0; $k < 5; $k++) { $i = $i + 2; $r = $r * 2; $r++; } d($i); d($r); $a = [1, 2]; $e = &$a[0]; $e = $e + 5; $e++; d($a); } run();`},
 	{"destructors", `<?php class D { function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }
@@ -214,6 +231,9 @@ func TestVMQuickenedCancelledMidRun(t *testing.T) {
 		`<?php function run() { $i = 0; $s = 0; do { $s = $s + $i; echo $i, ","; $i = $i + 1; } while ($i < 12); $j = 0; do { echo "j"; $j++; } while ($j != 6); return $s; } echo run();`,
 		// The same loops on floats and on an integer compared with a float.
 		`<?php function run() { $i = 0.0; $s = 0.5; do { $s = $s + $i; echo $i, ","; $i = $i + 0.5; } while ($i < 6); $j = 0; do { echo "j"; $j = $j + 1.0; } while ($j != 6); return $s; } echo run();`,
+		// Calls in a loop: the fused prologue and arguments around the
+		// Call's own poll.
+		`<?php function add($a, $b) { echo $a, ","; return $a + $b; } function run() { $i = 0; $s = 0; do { $s = add($s, $i); $i = $i + 1; } while ($i < 12); $j = 0; do { echo "j"; $j++; } while ($j != 6); return $s; } echo run();`,
 	} {
 		cancelledMidRun(t, src)
 	}

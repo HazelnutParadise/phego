@@ -47,6 +47,23 @@ func (s *vmState) loop() {
 			}
 			pc = npc
 			continue
+		case opQuickPrologue:
+			if !s.quickPrologue(f, in) {
+				in = &f.code[pc]
+				goto again
+			}
+			pc += int(in.a + in.b)
+			continue
+		case opQuickArgs:
+			if n := s.quickArgs(f, in, pc); n != 0 {
+				// The Call, whose step is charged.
+				pc += n
+				f.pc = pc
+				in = &code[pc]
+				goto again
+			}
+			in = &f.code[pc]
+			goto again
 		case opQuickBinary:
 			npc, ok, stop := s.quickBinary(f, in, pc)
 			if stop {

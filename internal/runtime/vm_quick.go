@@ -37,6 +37,15 @@ const (
 	// opQuickIncDec is IncDec on an integer variable whose result register
 	// dies at once ($i++ as a statement).
 	opQuickIncDec bytecode.Opcode = 0xff02
+	// opQuickPrologue is the start of a function: its Local instructions
+	// and the Stores that receive untyped parameters without a default.
+	// a is the number of Locals and b the number of Stores.
+	opQuickPrologue bytecode.Opcode = 0xff04
+	// opQuickArgs is [Load]... [Push]... before a Call: the variables are
+	// sent as the arguments, in order. a is the number of arguments; the
+	// Call itself stays an instruction of its own, which the loop runs
+	// next without a new dispatch round.
+	opQuickArgs bytecode.Opcode = 0xff05
 )
 
 // Operand and destination modes of opQuickBinary, packed in vmInstr.nkill:
@@ -93,9 +102,48 @@ func (f *vmFunction) quicken() {
 		}
 		return 0, 0, false
 	}
+	// The prologue: Locals, then the parameter Stores.
+	{
+		k := 0
+		for k < len(f.code) && f.code[k].op == bytecode.OpLocal && f.code[k].nkill == 0 {
+			k++
+		}
+		m := 0
+		for k+m < len(f.code) {
+			in := &f.code[k+m]
+			if in.op != bytecode.OpStore || in.c != 0 || in.nkill > 1 || in.nkill == 1 && f.kills[in.kill] != in.b {
+				break
+			}
+			m++
+		}
+		if m > 0 && k+m >= 2 && k < quickMaxIndex && m < quickMaxIndex {
+			put(0, vmInstr{op: opQuickPrologue, a: uint32(k), b: uint32(m)})
+		}
+	}
 	for pc := range f.code {
 		in := &f.code[pc]
 		switch in.op {
+		case bytecode.OpCall:
+			// [Load]... [Push]... Call, each Push sending the register
+			// the Load of the same position wrote and killing it.
+			k := int(in.c)
+			start := pc - 2*k
+			if in.aux != 0 || k == 0 || start <= 0 || k >= quickMaxIndex {
+				continue
+			}
+			ok := true
+			for i := 0; i < k && ok; i++ {
+				load, push := &f.code[start+i], &f.code[start+k+i]
+				ok = load.op == bytecode.OpLoad && load.nkill == 0 && load.aux == 0 &&
+					push.op == bytecode.OpPush && push.aux == 0 && push.b == 0 && push.a == load.a &&
+					push.nkill == 1 && f.kills[push.kill] == load.a
+				for j := 0; j < i && ok; j++ {
+					ok = f.code[start+j].a != load.a
+				}
+			}
+			if ok && (quick == nil || quick[start].op == f.code[start].op) {
+				put(start, vmInstr{op: opQuickArgs, a: uint32(k)})
+			}
 		case bytecode.OpIncDec:
 			if in.nkill == 1 && f.kills[in.kill] == in.a && in.a < quickMaxIndex && in.b < quickMaxIndex {
 				q := *in
@@ -387,4 +435,66 @@ func (s *vmState) quickIncDec(f *vmFrame, q *vmInstr) bool {
 	}
 	slot.integer = r
 	return true
+}
+
+// quickPrologue runs the Locals and parameter Stores at the start of f's
+// function, q.a and q.b of them. It reports false when a Store would not
+// take its plain path, having set only location registers, which the
+// Locals then set again to the same values.
+func (s *vmState) quickPrologue(f *vmFrame, q *vmInstr) bool {
+	k, m := int(q.a), int(q.b)
+	if s.steps+int64(k+m)-1 >= s.next {
+		return false
+	}
+	code := f.code
+	for i := 0; i < k; i++ {
+		f.locs[code[i].a] = int32(code[i].b) + 1
+	}
+	stores := code[k : k+m]
+	for i := range stores {
+		in := &stores[i]
+		l := f.locs[in.a]
+		if l <= 0 || int(l) > len(f.locals) || f.locals[l-1].kind >= valueArray || f.regs[in.b].kind >= valueArray {
+			return false
+		}
+	}
+	for i := range stores {
+		in := &stores[i]
+		v := f.regs[in.b]
+		if v.kind == valueUndefined {
+			v = nullValue()
+		}
+		f.locals[f.locs[in.a]-1] = v
+	}
+	s.steps += int64(k+m) - 1
+	return true
+}
+
+// quickArgs sends the q.a variables that the Loads at pc read as the
+// arguments of the Call after the Pushes. It returns the number of
+// instructions before the Call, whose step it has charged as well, or 0
+// having changed nothing: a variable that is undefined, a reference or
+// holds an array or object takes the plain path, as does a register with
+// something to release.
+func (s *vmState) quickArgs(f *vmFrame, q *vmInstr, pc int) int {
+	k := int(q.a)
+	if s.steps+int64(2*k) >= s.next {
+		return 0
+	}
+	loads := f.code[pc : pc+k]
+	for i := range loads {
+		in := &loads[i]
+		l := f.locs[in.b]
+		if l <= 0 || int(l) > len(f.locals) || f.regs[in.a].kind >= valueArray {
+			return 0
+		}
+		if kind := f.locals[l-1].kind; kind == valueUndefined || kind >= valueArray {
+			return 0
+		}
+	}
+	for i := range loads {
+		s.args = append(s.args, f.locals[f.locs[loads[i].b]-1])
+	}
+	s.steps += int64(2 * k)
+	return 2 * k
 }
