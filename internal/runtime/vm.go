@@ -151,7 +151,9 @@ func (p *Program) run(cfg RunConfig, loop func(*vmState)) RunResult {
 	x.cleanupTimeout = cfg.CleanupTimeout
 	s := newVMState(p, x, cfg)
 	res := x.run(cfg.Cleanup, func(*execution) completion { return s.body(loop) })
-	return s.result(res)
+	out := s.result(res)
+	s.recycle(res.cleanupComplete)
+	return out
 }
 
 func (p *Program) checkConfig(cfg RunConfig) error {

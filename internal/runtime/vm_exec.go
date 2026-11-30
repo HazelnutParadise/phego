@@ -189,6 +189,8 @@ type vmState struct {
 	traceHeld []value
 	// linking is the class whose declaration is being checked.
 	linking *class
+	// mem is the run's pooled scratch (vm_scratch.go).
+	mem     *vmScratch
 	steps   int64
 	limit   int64
 	next    int64 // steps at which the next slow check runs
@@ -225,6 +227,7 @@ func newVMState(p *Program, x *execution, cfg RunConfig) *vmState {
 	x.heap.sink = s.warn
 	x.heap.vm = s
 	s.floor = 1
+	s.adopt()
 	return s
 }
 
