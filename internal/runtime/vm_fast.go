@@ -381,14 +381,8 @@ func specializeFast(op *fastOp, consts []value) {
 // Tarjan's strongly connected components without recursion; successors of
 // -1 lead out of the chain.
 func fastCycles(ops []fastOp) []bool {
-	succ := func(i int32) [2]int32 {
-		op := &ops[i]
-		out := [2]int32{op.next, -1}
-		if op.code >= fLtBr && op.code <= fNiBr {
-			out[1] = op.alt
-		}
-		return out
-	}
+	// alt is -1 for everything but a Branch, whatever its specialized code.
+	succ := func(i int32) [2]int32 { return [2]int32{ops[i].next, ops[i].alt} }
 	n := len(ops)
 	index := make([]int32, n) // visit order plus one; 0 is unvisited
 	low := make([]int32, n)

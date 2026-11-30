@@ -439,7 +439,8 @@ func TestVMFastOpsMatchFastBinary(t *testing.T) {
 
 // TestFastCycles checks which operations fastCycles puts on a cycle: a
 // straight line and a tail hanging off a loop are not, a self-loop, a loop
-// through a Branch's alt and two loops sharing an operation are.
+// through the alt of a Branch and of a Branch against a constant, and two
+// loops sharing an operation are.
 func TestFastCycles(t *testing.T) {
 	op := func(code uint8, next, alt int32) fastOp { return fastOp{code: code, next: next, alt: alt} }
 	ops := []fastOp{
@@ -453,10 +454,13 @@ func TestFastCycles(t *testing.T) {
 		7:  op(fLtBr, 8, 9),  // two loops sharing 7: 7-8-7 and 7-9-7 (through alt)
 		8:  op(fJump, 7, -1),
 		9:  op(fJump, 7, -1),
-		10: op(fAdd, 11, 7), // alt of a non-Branch is not an edge
+		10: op(fAdd, 11, -1),
 		11: op(fAdd, -1, -1),
+		12: op(fEqBrI, -1, 13), // a Branch against a constant: the loop goes through its alt
+		13: op(fAdd, 14, -1),
+		14: op(fJump, 12, -1),
 	}
-	want := []bool{false, true, true, true, true, false, false, true, true, true, false, false}
+	want := []bool{false, true, true, true, true, false, false, true, true, true, false, false, true, true, true}
 	got := fastCycles(ops)
 	for i := range want {
 		if got[i] != want[i] {
