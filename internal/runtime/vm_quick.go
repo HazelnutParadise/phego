@@ -232,9 +232,12 @@ func (s *vmState) quickBinary(f *vmFrame, q *vmInstr, pc int) (next int, ok, sto
 		}
 		y = &s.prog.consts[q.c&0xffff]
 	}
+	// The result is one of r, fr and cond, as kind says; the other two
+	// stay zero, so one store writes the value whatever its kind.
 	var r int64
 	var fr float64
-	var cond, isBool, isFloat bool
+	var cond bool
+	kind := valueInt
 	if x.kind == valueInt && y.kind == valueInt {
 		i, j := x.integer, y.integer
 		switch bytecode.BinaryOp(q.aux) {
@@ -265,13 +268,13 @@ func (s *vmState) quickBinary(f *vmFrame, q *vmInstr, pc int) (next int, ok, sto
 		case bytecode.BitXor:
 			r = i ^ j
 		case bytecode.Less:
-			cond, isBool = i < j, true
+			cond, kind = i < j, valueBool
 		case bytecode.LessOrEqual:
-			cond, isBool = i <= j, true
+			cond, kind = i <= j, valueBool
 		case bytecode.Equal, bytecode.Identical:
-			cond, isBool = i == j, true
+			cond, kind = i == j, valueBool
 		case bytecode.NotEqual, bytecode.NotIdentical:
-			cond, isBool = i != j, true
+			cond, kind = i != j, valueBool
 		default:
 			return 0, false, false
 		}
@@ -297,23 +300,23 @@ func (s *vmState) quickBinary(f *vmFrame, q *vmInstr, pc int) (next int, ok, sto
 		}
 		switch bytecode.BinaryOp(q.aux) {
 		case bytecode.Add:
-			fr, isFloat = g+k, true
+			fr, kind = g+k, valueFloat
 		case bytecode.Subtract:
-			fr, isFloat = g-k, true
+			fr, kind = g-k, valueFloat
 		case bytecode.Multiply:
-			fr, isFloat = g*k, true
+			fr, kind = g*k, valueFloat
 		case bytecode.Less:
-			cond, isBool = g < k, true
+			cond, kind = g < k, valueBool
 		case bytecode.LessOrEqual:
-			cond, isBool = g <= k, true
+			cond, kind = g <= k, valueBool
 		case bytecode.Equal:
-			cond, isBool = g == k, true
+			cond, kind = g == k, valueBool
 		case bytecode.NotEqual:
-			cond, isBool = g != k, true
+			cond, kind = g != k, valueBool
 		case bytecode.Identical:
-			cond, isBool = x.kind == y.kind && g == k, true
+			cond, kind = x.kind == y.kind && g == k, valueBool
 		case bytecode.NotIdentical:
-			cond, isBool = x.kind != y.kind || g != k, true
+			cond, kind = x.kind != y.kind || g != k, valueBool
 		default:
 			return 0, false, false
 		}
@@ -324,14 +327,7 @@ func (s *vmState) quickBinary(f *vmFrame, q *vmInstr, pc int) (next int, ok, sto
 		if d.kind >= valueArray {
 			return 0, false, false
 		}
-		switch {
-		case isBool:
-			*d = value{kind: valueBool, boolean: cond}
-		case isFloat:
-			*d = value{kind: valueFloat, floating: fr}
-		default:
-			*d = value{kind: valueInt, integer: r}
-		}
+		*d = value{kind: kind, boolean: cond, integer: r, floating: fr}
 	case quickLocal:
 		l := f.locs[q.a&0xffff]
 		if l <= 0 || int(l) > len(f.locals) || regs[q.a>>16].kind >= valueArray {
@@ -341,14 +337,7 @@ func (s *vmState) quickBinary(f *vmFrame, q *vmInstr, pc int) (next int, ok, sto
 		if d.kind >= valueArray {
 			return 0, false, false
 		}
-		switch {
-		case isBool:
-			*d = value{kind: valueBool, boolean: cond}
-		case isFloat:
-			*d = value{kind: valueFloat, floating: fr}
-		default:
-			*d = value{kind: valueInt, integer: r}
-		}
+		*d = value{kind: kind, boolean: cond, integer: r, floating: fr}
 	default:
 		if regs[q.a>>16].kind >= valueArray {
 			return 0, false, false
