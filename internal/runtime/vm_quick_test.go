@@ -55,6 +55,18 @@ function run() { $i = 1; $o = mk(1); $x = $o->n + $i; echo "a\n"; $o = $i + $x; 
 	{"static", `<?php function c() { static $n = 0; $n = $n + 1; $n++; return $n; } c(); c(); echo c(), "\n"; $f = function ($x) use (&$acc) { $acc = $acc + $x; return $acc * 2; }; $acc = 1; echo $f(3), " ", $acc, "\n";`},
 }
 
+// quickSampledPrograms are too long to run under every step limit: like the
+// workloads they run under 700 evenly spaced limits. floatedges applies
+// every quickened float operation to every pair of 20 integer and float
+// values around the edges of both types, once into a variable and once
+// into a branch.
+var quickSampledPrograms = []struct{ name, src string }{
+	{"floatedges", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
+function pair($a, $b) { $r = $a + $b; d($r); $r = $a - $b; d($r); $r = $a * $b; d($r); $r = $a < $b; d($r); $r = $a <= $b; d($r); $r = $a == $b; d($r); $r = $a != $b; d($r); $r = $a === $b; d($r); $r = $a !== $b; d($r); if ($a < $b) { echo "lt"; } if ($a <= $b) { echo "le"; } if ($a == $b) { echo "eq"; } if ($a != $b) { echo "ne"; } if ($a === $b) { echo "id"; } if ($a !== $b) { echo "ni"; } echo "\n"; }
+function run() { $inf = 1e308 * 10; $nan = $inf - $inf; $nz = -1 * 0.0; $vals = [0, 1, -1, 2, 9007199254740993, -9007199254740993, 9223372036854775807, 0.0, $nz, 1.0, 1.5, -2.25, 0.1, 9007199254740992.0, 9.2233720368547758e18, 1e308, 5e-324, $inf, -$inf, $nan]; foreach ($vals as $a) { foreach ($vals as $b) { pair($a, $b); } } $s = 0.1; for ($i = 0; $i < 30; $i++) { $x = $i * 0.3; $s = $s + $x; if ($x < $s) { $s = $s - 0.7; } $s = $s * 1.01; } d($s); }
+run();`},
+}
+
 // TestVMQuickenedMatchesPlain runs each program with and without quickened
 // instructions: unlimited, under every step limit up to its length (the
 // workload programs, tens of thousands of steps long, under 700 evenly
@@ -69,6 +81,9 @@ func TestVMQuickenedMatchesPlain(t *testing.T) {
 	var progs []prog
 	for _, p := range quickPrograms {
 		progs = append(progs, prog{p.name, p.src, true})
+	}
+	for _, p := range quickSampledPrograms {
+		progs = append(progs, prog{p.name, p.src, false})
 	}
 	for _, w := range loadVMWorkloads(t) {
 		src, err := os.ReadFile(filepath.Join("testdata", "vmbench", w.File))

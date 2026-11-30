@@ -31,7 +31,8 @@ import (
 // Without liveness there are no kill lists and nothing is quickened.
 const (
 	// opQuickBinary is [Load|Const] [Load|Const] Binary [Store|Branch] with
-	// integer operands.
+	// integer operands, or with a float and a float or integer operand
+	// for the arithmetic and comparisons that stay in doubles.
 	opQuickBinary bytecode.Opcode = 0xff01
 	// opQuickIncDec is IncDec on an integer variable whose result register
 	// dies at once ($i++ as a statement).
@@ -231,49 +232,91 @@ func (s *vmState) quickBinary(f *vmFrame, q *vmInstr, pc int) (next int, ok, sto
 		}
 		y = &s.prog.consts[q.c&0xffff]
 	}
-	if x.kind != valueInt || y.kind != valueInt {
-		return 0, false, false
-	}
-	i, j := x.integer, y.integer
 	var r int64
-	var cond, isBool bool
-	switch bytecode.BinaryOp(q.aux) {
-	case bytecode.Add:
-		r = i + j
-		if (r > i) != (j > 0) || !s.h.inRange(r) {
+	var fr float64
+	var cond, isBool, isFloat bool
+	if x.kind == valueInt && y.kind == valueInt {
+		i, j := x.integer, y.integer
+		switch bytecode.BinaryOp(q.aux) {
+		case bytecode.Add:
+			r = i + j
+			if (r > i) != (j > 0) || !s.h.inRange(r) {
+				return 0, false, false
+			}
+		case bytecode.Subtract:
+			r = i - j
+			if (r < i) != (j > 0) || !s.h.inRange(r) {
+				return 0, false, false
+			}
+		case bytecode.Multiply:
+			var exact bool
+			if r, exact = s.h.mulExact(i, j); !exact || !s.h.inRange(r) {
+				return 0, false, false
+			}
+		case bytecode.Modulo:
+			if j == 0 || j == -1 {
+				return 0, false, false
+			}
+			r = i % j
+		case bytecode.BitAnd:
+			r = i & j
+		case bytecode.BitOr:
+			r = i | j
+		case bytecode.BitXor:
+			r = i ^ j
+		case bytecode.Less:
+			cond, isBool = i < j, true
+		case bytecode.LessOrEqual:
+			cond, isBool = i <= j, true
+		case bytecode.Equal, bytecode.Identical:
+			cond, isBool = i == j, true
+		case bytecode.NotEqual, bytecode.NotIdentical:
+			cond, isBool = i != j, true
+		default:
 			return 0, false, false
 		}
-	case bytecode.Subtract:
-		r = i - j
-		if (r < i) != (j > 0) || !s.h.inRange(r) {
+	} else {
+		// A float with a float or an integer: PHP converts the integer to
+		// a double and computes in doubles; no result can leave the type.
+		var g, k float64
+		switch {
+		case x.kind == valueFloat:
+			g = x.floating
+		case x.kind == valueInt:
+			g = float64(x.integer)
+		default:
 			return 0, false, false
 		}
-	case bytecode.Multiply:
-		var exact bool
-		if r, exact = s.h.mulExact(i, j); !exact || !s.h.inRange(r) {
+		switch {
+		case y.kind == valueFloat:
+			k = y.floating
+		case y.kind == valueInt:
+			k = float64(y.integer)
+		default:
 			return 0, false, false
 		}
-	case bytecode.Modulo:
-		if j == 0 || j == -1 {
+		switch bytecode.BinaryOp(q.aux) {
+		case bytecode.Add:
+			fr, isFloat = g+k, true
+		case bytecode.Subtract:
+			fr, isFloat = g-k, true
+		case bytecode.Multiply:
+			fr, isFloat = g*k, true
+		case bytecode.Less:
+			cond, isBool = g < k, true
+		case bytecode.LessOrEqual:
+			cond, isBool = g <= k, true
+		case bytecode.Equal:
+			cond, isBool = g == k, true
+		case bytecode.NotEqual:
+			cond, isBool = g != k, true
+		case bytecode.Identical:
+			cond, isBool = x.kind == y.kind && g == k, true
+		case bytecode.NotIdentical:
+			cond, isBool = x.kind != y.kind || g != k, true
+		default:
 			return 0, false, false
 		}
-		r = i % j
-	case bytecode.BitAnd:
-		r = i & j
-	case bytecode.BitOr:
-		r = i | j
-	case bytecode.BitXor:
-		r = i ^ j
-	case bytecode.Less:
-		cond, isBool = i < j, true
-	case bytecode.LessOrEqual:
-		cond, isBool = i <= j, true
-	case bytecode.Equal, bytecode.Identical:
-		cond, isBool = i == j, true
-	case bytecode.NotEqual, bytecode.NotIdentical:
-		cond, isBool = i != j, true
-	default:
-		return 0, false, false
 	}
 	switch modes >> 4 & 3 {
 	case quickReg:
@@ -281,9 +324,12 @@ func (s *vmState) quickBinary(f *vmFrame, q *vmInstr, pc int) (next int, ok, sto
 		if d.kind >= valueArray {
 			return 0, false, false
 		}
-		if isBool {
+		switch {
+		case isBool:
 			*d = value{kind: valueBool, boolean: cond}
-		} else {
+		case isFloat:
+			*d = value{kind: valueFloat, floating: fr}
+		default:
 			*d = value{kind: valueInt, integer: r}
 		}
 	case quickLocal:
@@ -295,9 +341,12 @@ func (s *vmState) quickBinary(f *vmFrame, q *vmInstr, pc int) (next int, ok, sto
 		if d.kind >= valueArray {
 			return 0, false, false
 		}
-		if isBool {
+		switch {
+		case isBool:
 			*d = value{kind: valueBool, boolean: cond}
-		} else {
+		case isFloat:
+			*d = value{kind: valueFloat, floating: fr}
+		default:
 			*d = value{kind: valueInt, integer: r}
 		}
 	default:
