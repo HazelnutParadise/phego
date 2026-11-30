@@ -47,7 +47,7 @@ const (
 	// next without a new dispatch round.
 	opQuickArgs bytecode.Opcode = 0xff05
 	// opQuickElemGet is [Load] [Load] ArrayGet: an element of an array
-	// variable read by an integer variable, $a[$i].
+	// variable read by an integer or string variable, $a[$i].
 	opQuickElemGet bytecode.Opcode = 0xff06
 )
 
@@ -521,8 +521,8 @@ func (s *vmState) quickArgs(f *vmFrame, q *vmInstr, pc int) int {
 // quickElemGet reads the element of an array variable that an integer
 // variable names into register q.a. It reports false, having changed
 // nothing, unless the read takes its plain path with nothing to release:
-// an array of this run that is not behind a reference, an integer key that
-// exists, and a scalar element.
+// an array of this run that is not behind a reference, an integer or
+// string key that exists, and a scalar element.
 func (s *vmState) quickElemGet(f *vmFrame, q *vmInstr) bool {
 	if s.steps+2 >= s.next {
 		return false
@@ -535,11 +535,15 @@ func (s *vmState) quickElemGet(f *vmFrame, q *vmInstr) bool {
 	}
 	c, k := &f.locals[lc-1], &f.locals[lk-1]
 	h := s.h
-	if c.kind != valueArray || k.kind != valueInt || c.array == nil || c.array.owner != h || h.closed {
+	if c.kind != valueArray || c.array == nil || c.array.owner != h || h.closed {
+		return false
+	}
+	key, plain := h.plainKey(k)
+	if !plain {
 		return false
 	}
 	arr := c.array
-	b, ok := arr.lookup(intKey(k.integer))
+	b, ok := arr.lookup(key)
 	if !ok || b.val.kind >= valueArray {
 		return false
 	}
