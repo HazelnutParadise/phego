@@ -276,10 +276,30 @@ func (f *vmFunction) buildFast(consts []value) {
 	// fastOp. A Jump or Checkpoint is reached from the chain only, and a
 	// sequence with no fastOp after it stays the quickened instruction it
 	// was: entering the chain for one operation costs more than it saves.
+	// Only inside a loop: between the target and the source of a backward
+	// Jump or Branch of the chain. Straight-line code runs each sequence
+	// once per call, and the checks on entering the chain then cost more
+	// than the chain saves (the recursion workload lost 4% to 14%).
+	inLoop := make([]int32, len(f.code)+1)
+	for i := range ops {
+		op := &ops[i]
+		if op.gen != fJump && (op.gen < fLtBr || op.gen > fNiBr) {
+			continue
+		}
+		for _, target := range []int32{op.npc, op.apc} {
+			if (target != op.apc || op.gen != fJump) && inCode(target) && target <= op.at {
+				inLoop[target]++
+				inLoop[op.at+1]--
+			}
+		}
+	}
+	for pc := 1; pc < len(inLoop); pc++ {
+		inLoop[pc] += inLoop[pc-1]
+	}
 	entries := 0
 	for i := range ops {
 		op := &ops[i]
-		if op.gen == fJump || op.gen == fPoll || op.next < 0 && op.alt < 0 {
+		if op.gen == fJump || op.gen == fPoll || op.next < 0 && op.alt < 0 || inLoop[op.pc] == 0 {
 			continue
 		}
 		quick[op.pc] = vmInstr{op: opFast}
