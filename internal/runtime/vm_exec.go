@@ -25,7 +25,10 @@ type vmFrame struct {
 	pc     int
 	regs   []value
 	locals []value
-	locs   []int32
+	// win is the window regs and locals are the two halves of, for the
+	// fast chain; nil for a generator's frame, which has its own storage.
+	win  []value
+	locs []int32
 	// elems holds the elements FetchDim found for the frame's element
 	// locations; a location register names one as -(index + 1).
 	elems []*value
@@ -541,7 +544,7 @@ func (s *vmState) push(fn *vmFunction, argc int, dest uint32) error {
 	} else {
 		win, fr.freshV = s.vals.grow(fn.nvals+fn.locals), true
 	}
-	fr.regs, fr.locals = win[:fn.nvals:fn.nvals], win[fn.nvals:]
+	fr.regs, fr.locals, fr.win = win[:fn.nvals:fn.nvals], win[fn.nvals:], win
 	if top := s.locs.top + fn.nlocs; top <= len(s.locs.cur) {
 		fr.locs = s.locs.cur[s.locs.top:top:top]
 		s.locs.top = top

@@ -36,6 +36,17 @@ func (s *vmState) loop() {
 		in := &code[pc]
 	again:
 		switch in.op {
+		case opFast:
+			npc, how := s.runFast(f, pc)
+			if how == fastStop {
+				return
+			}
+			if how == fastNone {
+				in = &f.fn.quickBase[pc]
+				goto again
+			}
+			pc = npc
+			continue
 		case opQuickBinary:
 			npc, ok, stop := s.quickBinary(f, in, pc)
 			if stop {

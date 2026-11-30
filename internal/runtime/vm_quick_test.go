@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/HazelnutParadise/phego/internal/bytecode"
+	"github.com/HazelnutParadise/phego/internal/phpnum"
 )
 
 // unquickened is a copy of p whose loop dispatches the format's
@@ -20,6 +21,32 @@ func unquickened(p *Program) *Program {
 		q.funcs[i].quick = q.funcs[i].code
 	}
 	return &q
+}
+
+// unchained is a copy of p whose loop dispatches the quickened sequences
+// one by one and never enters the fast chain.
+func unchained(p *Program) *Program {
+	q := *p
+	q.funcs = append([]vmFunction(nil), p.funcs...)
+	for i := range q.funcs {
+		if q.funcs[i].quickBase != nil {
+			q.funcs[i].quick = q.funcs[i].quickBase
+		}
+	}
+	return &q
+}
+
+// chainEntries counts the instructions at which the loop enters the chain.
+func chainEntries(p *Program) int {
+	n := 0
+	for i := range p.funcs {
+		for _, in := range p.funcs[i].quick {
+			if in.op == opFast {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func quickenedCount(p *Program) int {
@@ -56,11 +83,18 @@ function run() { $i = 1; $o = mk(1); $x = $o->n + $i; echo "a\n"; $o = $i + $x; 
 }
 
 // quickSampledPrograms are too long to run under every step limit: like the
-// workloads they run under 700 evenly spaced limits. floatedges applies
+// workloads they run under 700 evenly spaced limits. intedges applies every
+// integer operation of the sequences to every pair of 16 integers around
+// the 32-bit and 64-bit limits, with operands in variables and as
+// constants, into a variable and into a branch. floatedges applies
 // every quickened float operation to every pair of 20 integer and float
 // values around the edges of both types, once into a variable and once
 // into a branch; it runs on the 64-bit and the 32-bit profile.
 var quickSampledPrograms = []struct{ name, src string }{
+	{"intedges", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
+function pair($a, $b) { $r = $a + $b; d($r); $r = $a - $b; d($r); $r = $a * $b; d($r); $r = $a & $b; d($r); $r = $a | $b; d($r); $r = $a ^ $b; d($r); try { $r = $a % $b; d($r); } catch (DivisionByZeroError $e) { echo "div0\n"; } $r = $a < $b; d($r); $r = $a <= $b; d($r); $r = $a == $b; d($r); $r = $a != $b; d($r); $r = $a === $b; d($r); $r = $a !== $b; d($r); if ($a < $b) { echo "lt"; } if ($a <= $b) { echo "le"; } if ($a == $b) { echo "eq"; } if ($a != $b) { echo "ne"; } if ($a === $b) { echo "id"; } if ($a !== $b) { echo "ni"; } $r = $a + 1; d($r); $r = 1 - $a; d($r); $r = $a * 3; d($r); $r = $a % 7; d($r); try { $r = 7 % $b; d($r); } catch (DivisionByZeroError $e) { echo "div0\n"; } if ($a < 2) { echo "c"; } if (0 == $b) { echo "z"; } $a++; d($a); $b--; d($b); echo "\n"; }
+function run() { $vals = [0, 1, -1, 2, -2, 3, 7, 46341, -46341, 2147483647, -2147483647, 3037000499, 3037000500, 4611686018427387904, 9223372036854775807, -9223372036854775807]; foreach ($vals as $a) { foreach ($vals as $b) { pair($a, $b); } } $m = -9223372036854775807 - 1; pair($m, -1); pair($m, 1); pair(-1, $m); $n = -2147483647 - 1; pair($n, -1); pair($n, $n); $s = 0; for ($i = 0; $i < 40; $i++) { $s = ($s + $i * 3) % 17; if ($i % 3 == 0) { $s += 2; } else { $s -= 1; } $s = $s ^ ($i & 5) | 1; } d($s); }
+run();`},
 	{"floatedges", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
 function pair($a, $b) { $r = $a + $b; d($r); $r = $a - $b; d($r); $r = $a * $b; d($r); $r = $a < $b; d($r); $r = $a <= $b; d($r); $r = $a == $b; d($r); $r = $a != $b; d($r); $r = $a === $b; d($r); $r = $a !== $b; d($r); if ($a < $b) { echo "lt"; } if ($a <= $b) { echo "le"; } if ($a == $b) { echo "eq"; } if ($a != $b) { echo "ne"; } if ($a === $b) { echo "id"; } if ($a !== $b) { echo "ni"; } echo "\n"; }
 function run() { $inf = 1e308 * 10; $nan = $inf - $inf; $nz = -1 * 0.0; $vals = [0, 1, -1, 2, 9007199254740993, -9007199254740993, 9223372036854775807, 0.0, $nz, 1.0, 1.5, -2.25, 0.1, 9007199254740992.0, 9.2233720368547758e18, 1e308, 5e-324, $inf, -$inf, $nan]; foreach ($vals as $a) { foreach ($vals as $b) { pair($a, $b); } } $s = 0.1; for ($i = 0; $i < 30; $i++) { $x = $i * 0.3; $s = $s + $x; if ($x < $s) { $s = $s - 0.7; } $s = $s * 1.01; } d($s); }
@@ -93,18 +127,27 @@ func TestVMQuickenedMatchesPlain(t *testing.T) {
 		}
 		progs = append(progs, prog{"workload_" + w.Name, string(src), false, 64})
 	}
-	total := 0
+	total, chained := 0, 0
 	for _, pr := range progs {
 		t.Run(pr.name, func(t *testing.T) {
 			quick := phpProgramWidth(t, pr.src, pr.width)
 			plain := unquickened(quick)
+			// Each program runs three ways: through the fast chain,
+			// through the quickened sequences alone, and plain.
+			variants := []struct {
+				name string
+				p    *Program
+			}{{"chain", quick}, {"quick", unchained(quick)}}
 			total += quickenedCount(quick)
+			chained += chainEntries(quick)
 			show := func(r RunResult) string {
 				return fmt.Sprintf("end=%v steps=%d return=%s err=%v out=%q", r.End, r.Steps, encodeSnapshot(r.Return), r.Err, r.Output)
 			}
 			full := plain.Run(vmConfig(t, pr.width))
-			if got := quick.Run(vmConfig(t, pr.width)); show(got) != show(full) {
-				t.Fatalf("unlimited run differs\nquick: %s\nplain: %s", show(got), show(full))
+			for _, v := range variants {
+				if got := v.p.Run(vmConfig(t, pr.width)); show(got) != show(full) {
+					t.Fatalf("unlimited run differs\n%s: %s\nplain: %s", v.name, show(got), show(full))
+				}
 			}
 			limits := int(full.Steps) + 2
 			stride := 1
@@ -112,24 +155,37 @@ func TestVMQuickenedMatchesPlain(t *testing.T) {
 				stride = limits/700 + 1
 			}
 			for limit := 1; limit <= limits; limit += stride {
-				a, b := vmConfig(t, pr.width), vmConfig(t, pr.width)
-				a.Steps, b.Steps = int64(limit), int64(limit)
-				if got, want := show(quick.Run(a)), show(plain.Run(b)); got != want {
-					t.Fatalf("step limit %d differs\nquick: %s\nplain: %s", limit, got, want)
+				b := vmConfig(t, pr.width)
+				b.Steps = int64(limit)
+				want := show(plain.Run(b))
+				for _, v := range variants {
+					a := vmConfig(t, pr.width)
+					a.Steps = int64(limit)
+					if got := show(v.p.Run(a)); got != want {
+						t.Fatalf("step limit %d differs\n%s: %s\nplain: %s", limit, v.name, got, want)
+					}
 				}
 			}
 			// A context cancelled from the start is seen at the first poll.
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
-			a, b := vmConfig(t, pr.width), vmConfig(t, pr.width)
-			a.Context, b.Context = ctx, ctx
-			if got, want := show(quick.Run(a)), show(plain.Run(b)); got != want {
-				t.Fatalf("cancelled run differs\nquick: %s\nplain: %s", got, want)
+			b := vmConfig(t, pr.width)
+			b.Context = ctx
+			want := show(plain.Run(b))
+			for _, v := range variants {
+				a := vmConfig(t, pr.width)
+				a.Context = ctx
+				if got := show(v.p.Run(a)); got != want {
+					t.Fatalf("cancelled run differs\n%s: %s\nplain: %s", v.name, got, want)
+				}
 			}
 		})
 	}
 	if total == 0 {
 		t.Fatal("no program has a quickened instruction")
+	}
+	if chained == 0 {
+		t.Fatal("no program enters the fast chain")
 	}
 }
 
@@ -180,8 +236,11 @@ func cancelledMidRun(t *testing.T, src string) {
 	}
 	cancelled := 0
 	for n := 1; n <= 40; n++ {
-		got, want := run(quick, n), run(plain, n)
-		if got != want {
+		want := run(plain, n)
+		if got := run(quick, n); got != want {
+			t.Fatalf("cancelled in write %d\nchain: %s\nplain: %s", n, got, want)
+		}
+		if got := run(unchained(quick), n); got != want {
 			t.Fatalf("cancelled in write %d\nquick: %s\nplain: %s", n, got, want)
 		}
 		if strings.Contains(want, "end=Cancel") {
@@ -248,5 +307,20 @@ func TestVMFusedCandidateIsDispatched(t *testing.T) {
 	}
 	if fused == 0 {
 		t.Fatal("the loop of the fused candidate dispatches no fused instruction")
+	}
+}
+
+// TestMulExact64MatchesPHPNum checks the chain's 64-bit multiplication
+// against phpnum.MulExact, which the plain path uses.
+func TestMulExact64MatchesPHPNum(t *testing.T) {
+	edges := []int64{0, 1, -1, 2, -2, 3, 7, 46341, -46341, 3037000499, 3037000500, -3037000500, 1<<31 - 1, -1 << 31, 1 << 31, 1 << 32, 1<<62 + 5, 1 << 62, -1 << 62, 1<<63 - 1, -1 << 63, -1<<63 + 1, 6074001000, -6074001000}
+	for _, a := range edges {
+		for _, b := range edges {
+			want, wantOK := phpnum.MulExact(a, b, 64)
+			got, ok := mulExact64(a, b)
+			if ok != wantOK || ok && got != want {
+				t.Fatalf("%d * %d: mulExact64 %d %v, phpnum %d %v", a, b, got, ok, want, wantOK)
+			}
+		}
 	}
 }

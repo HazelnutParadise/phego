@@ -149,21 +149,21 @@ type floorReg struct {
 type floorOp uint8
 
 const (
-	fMulK           floorOp = iota // a = b * k
-	fAdd                           // a = b + c
-	fAddK                          // a = b + k
-	fModK                          // a = b % k
-	fJmpNeK                        // if b != k goto a
-	fJmp                           // goto a
-	fIncLtK                        // b++; if b < k goto a (a back-edge: polls)
-	fRet                           // return b (or pop a frame)
-	fIntToFloatMulK                // a.f = float(b.i) * fk
-	fFAdd                          // a.f = b.f + c.f
-	fFSubKIfLt                     // if b.f < a.f { a.f -= fk }
-	fRetFloat                      // return int(b.f)
-	fJmpGeK                        // if b >= k goto a
-	fCallSubK                      // push a frame: new r0 = b - k, return into register c
-	fAddRet                        // return b + c from a frame
+	flMulK           floorOp = iota // a = b * k
+	flAdd                           // a = b + c
+	flAddK                          // a = b + k
+	flModK                          // a = b % k
+	flJmpNeK                        // if b != k goto a
+	flJmp                           // goto a
+	flIncLtK                        // b++; if b < k goto a (a back-edge: polls)
+	flRet                           // return b (or pop a frame)
+	flIntToFloatMulK                // a.f = float(b.i) * fk
+	flFAdd                          // a.f = b.f + c.f
+	flFSubKIfLt                     // if b.f < a.f { a.f -= fk }
+	flRetFloat                      // return int(b.f)
+	flJmpGeK                        // if b >= k goto a
+	flCallSubK                      // push a frame: new r0 = b - k, return into register c
+	flAddRet                        // return b + c from a frame
 )
 
 type floorInstr struct {
@@ -176,38 +176,38 @@ type floorInstr struct {
 func floorArithCode() []floorInstr {
 	// r0 = s, r1 = i, r2 = t
 	return []floorInstr{
-		{op: fMulK, a: 2, b: 1, k: 3},
-		{op: fAdd, a: 2, b: 0, c: 2},
-		{op: fModK, a: 0, b: 2, k: 1000003},
-		{op: fModK, a: 2, b: 1, k: 3},
-		{op: fJmpNeK, a: 7, b: 2, k: 0},
-		{op: fAddK, a: 0, b: 0, k: 2},
-		{op: fJmp, a: 8},
-		{op: fAddK, a: 0, b: 0, k: -1},
-		{op: fIncLtK, a: 0, b: 1, k: 2000},
-		{op: fRet, b: 0},
+		{op: flMulK, a: 2, b: 1, k: 3},
+		{op: flAdd, a: 2, b: 0, c: 2},
+		{op: flModK, a: 0, b: 2, k: 1000003},
+		{op: flModK, a: 2, b: 1, k: 3},
+		{op: flJmpNeK, a: 7, b: 2, k: 0},
+		{op: flAddK, a: 0, b: 0, k: 2},
+		{op: flJmp, a: 8},
+		{op: flAddK, a: 0, b: 0, k: -1},
+		{op: flIncLtK, a: 0, b: 1, k: 2000},
+		{op: flRet, b: 0},
 	}
 }
 
 func floorFloatCode() []floorInstr {
 	// r0.f = s, r1.i = i, r2.f = x
 	return []floorInstr{
-		{op: fIntToFloatMulK, a: 2, b: 1, fk: 0.25},
-		{op: fFAdd, a: 0, b: 0, c: 2},
-		{op: fFSubKIfLt, a: 0, b: 2, fk: 0.125},
-		{op: fIncLtK, a: 0, b: 1, k: 2000},
-		{op: fRetFloat, b: 0},
+		{op: flIntToFloatMulK, a: 2, b: 1, fk: 0.25},
+		{op: flFAdd, a: 0, b: 0, c: 2},
+		{op: flFSubKIfLt, a: 0, b: 2, fk: 0.125},
+		{op: flIncLtK, a: 0, b: 1, k: 2000},
+		{op: flRetFloat, b: 0},
 	}
 }
 
 func floorFibCode() []floorInstr {
 	// A frame is four registers: r0 = n, r1 and r2 the two results.
 	return []floorInstr{
-		{op: fJmpGeK, a: 2, b: 0, k: 2},
-		{op: fRet, b: 0},
-		{op: fCallSubK, b: 0, c: 1, k: 1},
-		{op: fCallSubK, b: 0, c: 2, k: 2},
-		{op: fAddRet, b: 1, c: 2},
+		{op: flJmpGeK, a: 2, b: 0, k: 2},
+		{op: flRet, b: 0},
+		{op: flCallSubK, b: 0, c: 1, k: 1},
+		{op: flCallSubK, b: 0, c: 2, k: 2},
+		{op: flAddRet, b: 1, c: 2},
 	}
 }
 
@@ -219,10 +219,10 @@ func floorInterp(code []floorInstr, regs []floorReg, cancelled *atomic.Bool) int
 	for i := range regs[:8] {
 		regs[i] = floorReg{}
 	}
-	if code[0].op == fJmpGeK {
+	if code[0].op == flJmpGeK {
 		regs[0].i = 17
 	}
-	if code[0].op == fIntToFloatMulK {
+	if code[0].op == flIntToFloatMulK {
 		regs[0].f = 0.5
 	}
 	var stack [64]floorFrame
@@ -234,39 +234,39 @@ func floorInterp(code []floorInstr, regs []floorReg, cancelled *atomic.Bool) int
 		in := &code[pc]
 		pc++
 		switch in.op {
-		case fMulK:
+		case flMulK:
 			v, ok := mul64(r[in.b].i, in.k)
 			if !ok {
 				panic("overflow")
 			}
 			r[in.a].i = v
-		case fAdd:
+		case flAdd:
 			x, y := r[in.b].i, r[in.c].i
 			v := x + y
 			if (v > x) != (y > 0) && y != 0 {
 				panic("overflow")
 			}
 			r[in.a].i = v
-		case fAddK:
+		case flAddK:
 			x := r[in.b].i
 			v := x + in.k
 			if (v > x) != (in.k > 0) {
 				panic("overflow")
 			}
 			r[in.a].i = v
-		case fModK:
+		case flModK:
 			r[in.a].i = r[in.b].i % in.k
-		case fJmpNeK:
+		case flJmpNeK:
 			if r[in.b].i != in.k {
 				pc = int(in.a)
 			}
-		case fJmpGeK:
+		case flJmpGeK:
 			if r[in.b].i >= in.k {
 				pc = int(in.a)
 			}
-		case fJmp:
+		case flJmp:
 			pc = int(in.a)
-		case fIncLtK:
+		case flIncLtK:
 			r[in.b].i++
 			if r[in.b].i < in.k {
 				if cancelled.Load() {
@@ -274,17 +274,17 @@ func floorInterp(code []floorInstr, regs []floorReg, cancelled *atomic.Bool) int
 				}
 				pc = int(in.a)
 			}
-		case fIntToFloatMulK:
+		case flIntToFloatMulK:
 			r[in.a].f = float64(r[in.b].i) * in.fk
-		case fFAdd:
+		case flFAdd:
 			r[in.a].f = r[in.b].f + r[in.c].f
-		case fFSubKIfLt:
+		case flFSubKIfLt:
 			if r[in.b].f < r[in.a].f {
 				r[in.a].f -= in.fk
 			}
-		case fRetFloat:
+		case flRetFloat:
 			return int64(r[in.b].f)
-		case fCallSubK:
+		case flCallSubK:
 			if cancelled.Load() {
 				return -1
 			}
@@ -295,9 +295,9 @@ func floorInterp(code []floorInstr, regs []floorReg, cancelled *atomic.Bool) int
 			r = regs[base : base+4 : base+4]
 			r[0].i = n
 			pc = 0
-		case fRet, fAddRet:
+		case flRet, flAddRet:
 			v := r[in.b].i
-			if in.op == fAddRet {
+			if in.op == flAddRet {
 				v += r[in.c].i
 			}
 			if sp == 0 {
