@@ -294,30 +294,17 @@ func (f *vmFunction) buildFast(consts []value) {
 	// fastOp. A Jump or Checkpoint is reached from the chain only, and a
 	// sequence with no fastOp after it stays the quickened instruction it
 	// was: entering the chain for one operation costs more than it saves.
-	// Only inside a loop: between the target and the source of a backward
-	// Jump or Branch of the chain. Straight-line code runs each sequence
-	// once per call, and the checks on entering the chain then cost more
-	// than the chain saves (the recursion workload lost 4% to 14%).
-	inLoop := make([]int32, len(f.code)+1)
-	for i := range ops {
-		op := &ops[i]
-		if op.gen != fJump && (op.gen < fLtBr || op.gen > fNiBr) {
-			continue
-		}
-		for _, target := range []int32{op.npc, op.apc} {
-			if (target != op.apc || op.gen != fJump) && inCode(target) && target <= op.at {
-				inLoop[target]++
-				inLoop[op.at+1]--
-			}
-		}
-	}
-	for pc := 1; pc < len(inLoop); pc++ {
-		inLoop[pc] += inLoop[pc-1]
-	}
+	// Only where the chain can go round a loop without leaving: at an
+	// operation that lies on a cycle of the chain. Entering costs a few
+	// checks. Straight-line code runs each sequence once per call (the
+	// recursion workload lost 4% to 14%), and a loop that leaves the
+	// chain on every round, for a Yield or a Call, pays the entry every
+	// round (the generator workload lost 4% on one amd64 CPU).
+	onCycle := fastCycles(ops)
 	entries := 0
 	for i := range ops {
 		op := &ops[i]
-		if op.gen == fJump || op.gen == fPoll || op.next < 0 && op.alt < 0 || inLoop[op.pc] == 0 {
+		if op.gen == fJump || op.gen == fPoll || op.next < 0 && op.alt < 0 || !onCycle[i] {
 			continue
 		}
 		quick[op.pc] = vmInstr{op: opFast}
@@ -387,6 +374,87 @@ func specializeFast(op *fastOp, consts []value) {
 			op.code, op.k = c, k
 		}
 	}
+}
+
+// fastCycles reports, for each operation, whether it lies on a cycle of the
+// chain: whether following next and alt from it can come back to it. It is
+// Tarjan's strongly connected components without recursion; successors of
+// -1 lead out of the chain.
+func fastCycles(ops []fastOp) []bool {
+	succ := func(i int32) [2]int32 {
+		op := &ops[i]
+		out := [2]int32{op.next, -1}
+		if op.code >= fLtBr && op.code <= fNiBr {
+			out[1] = op.alt
+		}
+		return out
+	}
+	n := len(ops)
+	index := make([]int32, n) // visit order plus one; 0 is unvisited
+	low := make([]int32, n)
+	onStack := make([]bool, n)
+	cyclic := make([]bool, n)
+	type frame struct {
+		node int32
+		edge int8
+	}
+	var stack []int32
+	var work []frame
+	next := int32(0)
+	for root := range ops {
+		if index[root] != 0 {
+			continue
+		}
+		work = append(work, frame{node: int32(root)})
+		for len(work) > 0 {
+			fr := &work[len(work)-1]
+			v := fr.node
+			if fr.edge == 0 && index[v] == 0 {
+				next++
+				index[v], low[v] = next, next
+				stack = append(stack, v)
+				onStack[v] = true
+			}
+			if fr.edge < 2 {
+				w := succ(v)[fr.edge]
+				fr.edge++
+				switch {
+				case w < 0:
+				case w == v:
+					cyclic[v] = true
+				case index[w] == 0:
+					work = append(work, frame{node: w})
+				case onStack[w]:
+					low[v] = min(low[v], index[w])
+				}
+				continue
+			}
+			work = work[:len(work)-1]
+			if len(work) > 0 {
+				parent := work[len(work)-1].node
+				low[parent] = min(low[parent], low[v])
+			}
+			if low[v] != index[v] {
+				continue
+			}
+			// v is the root of a component: more than one member is a cycle.
+			top := len(stack) - 1
+			many := stack[top] != v
+			for {
+				w := stack[top]
+				stack = stack[:top]
+				onStack[w] = false
+				if many {
+					cyclic[w] = true
+				}
+				if w == v {
+					break
+				}
+				top--
+			}
+		}
+	}
+	return cyclic
 }
 
 // mulExact64 is the product of two 64-bit integers and whether it is exact.
