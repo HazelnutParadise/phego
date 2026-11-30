@@ -1,6 +1,6 @@
 <?php
-// Float arithmetic and comparison in a for loop: 2,000 rounds. No
-// quickened sequence applies to floats, so this is what giving up costs.
+// Float and integer-float arithmetic and comparison in a for loop: 2,000
+// rounds.
 function run() {
     $s = 0.5;
     for ($i = 0; $i < 2000; $i++) {

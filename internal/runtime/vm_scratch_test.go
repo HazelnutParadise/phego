@@ -21,6 +21,9 @@ var vmScratchPrograms = []struct {
 	{name: "arrays", src: `<?php function g($n) { $a = []; for ($i = 0; $i < $n; $i++) { $a["k$i"] = [$i, "v$i"]; } return $a; } $r = g(20); echo $r["k19"][0], $r["k7"][1], "\n"; return $r["k3"];`},
 	{name: "objects", src: `<?php class P { public $v; function __construct($v) { $this->v = $v; } function __destruct() { echo "d", $this->v, "\n"; } } function h() { $p = new P("a"); $q = new P("b"); return $q; } $k = h(); echo $k->v, "\n"; return 1;`},
 	{name: "generator", src: `<?php function gen($n) { for ($i = 0; $i < $n; $i++) { yield "k$i" => [$i]; } } $s = 0; foreach (gen(30) as $k => $v) { $s += $v[0]; } echo $s, "\n"; return $s;`},
+	// b reads, in frames a just left, variables a set: a window that came
+	// back dirty would show as "S".
+	{name: "stale", src: `<?php function a($n) { $p = "x$n"; $q = [$p]; $r = 1.5 * $n; if ($n > 0) { a($n - 1); } } function b($n) { echo isset($p) ? "S" : "u", isset($q) ? "S" : "u", isset($r) ? "S" : "u"; if ($n > 0) { b($n - 1); } } b(20); a(20); b(20); echo "\n"; return 2;`},
 	{name: "uncaught", src: `<?php function t($x) { $keep = [$x, "held"]; throw new Exception("boom" . $x); } echo "before\n"; t(3);`},
 	{name: "exit", src: `<?php function e($x) { $keep = ["held", $x]; exit(3); } echo "before\n"; e(1);`},
 	{name: "limit", src: `<?php function l($n) { $keep = ["held", $n]; return l($n + 1); } l(0);`, steps: 500},

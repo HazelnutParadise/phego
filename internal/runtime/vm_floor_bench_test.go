@@ -18,8 +18,9 @@ import (
 //     has everything stage 9B could give it: unboxed int64 and float64
 //     registers, operand kinds proved ahead of time, constants folded into
 //     the instruction, compare fused with the branch, and one dispatch per
-//     instruction with nothing else in the loop. It counts steps only on
-//     back-edges and calls. This is what dispatch alone costs.
+//     instruction with nothing else in the loop. It counts no steps and
+//     reads the cancellation flag on back-edges and calls only. This is
+//     what dispatch alone costs.
 //
 // Neither is Phego's interpreter; they exist so the distance to the target
 // can be read next to it. ns/elem divides by the same element counts as

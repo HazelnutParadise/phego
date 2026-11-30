@@ -22,6 +22,7 @@ import re
 import statistics
 import sys
 
+RAW = {}
 LINE = re.compile(r"^BenchmarkVMWorkloads/(\S+?)-\d+\s+\d+\s+([0-9.]+) ns/op")
 
 
@@ -32,6 +33,7 @@ def medians(path):
             m = LINE.match(line)
             if m:
                 samples.setdefault(m.group(1), []).append(float(m.group(2)))
+    RAW[path] = samples
     return {name: statistics.median(v) for name, v in samples.items()}, {
         name: len(v) for name, v in samples.items()
     }
@@ -89,7 +91,12 @@ def main():
                 row += f" {c:.1f} | {a / c:.1f}x |" if c > 0 else f" {c:.1f} | n/a |"
             else:
                 row += " n/a | n/a |"
-        met = b > 0 and a <= TARGET * b
+        # Met only if Phego's slowest round is within the bound of PHP's
+        # fastest round: medians alone would flip with noise at the edge.
+        pr, hr = RAW[phego_path], RAW[php_path]
+        a_hi = (max(pr[name]) - min(pr["empty"])) / w["elems"]
+        b_lo = (min(hr[name]) - max(hr["empty"])) / w["elems"]
+        met = b_lo > 0 and 0 <= a_hi <= TARGET * b_lo
         if not met:
             unmet.append(name)
         row += f" {TARGET * b:.2f} | {'yes' if met else 'no'} |"
@@ -99,6 +106,7 @@ def main():
                 row += f" {v / w['elems']:.2f} |" if v is not None else " |"
         print(row)
     print()
+    print("A workload meets the target when Phego's slowest round is at most 0.2 times PHP's fastest round.")
     print(f"Target: Phego at most {TARGET} times php -n on every workload. Not met: {', '.join(unmet) if unmet else 'none'}.")
     print("PHP is php -n (the Zend interpreter, OPcache off); PHP JIT is the same binary with OPcache and the tracing JIT on.")
     print(f"One run with no work (empty): Phego {phego['empty']:.0f} ns, PHP {php['empty']:.0f} ns.")

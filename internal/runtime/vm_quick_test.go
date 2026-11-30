@@ -59,7 +59,7 @@ function run() { $i = 1; $o = mk(1); $x = $o->n + $i; echo "a\n"; $o = $i + $x; 
 // workloads they run under 700 evenly spaced limits. floatedges applies
 // every quickened float operation to every pair of 20 integer and float
 // values around the edges of both types, once into a variable and once
-// into a branch.
+// into a branch; it runs on the 64-bit and the 32-bit profile.
 var quickSampledPrograms = []struct{ name, src string }{
 	{"floatedges", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
 function pair($a, $b) { $r = $a + $b; d($r); $r = $a - $b; d($r); $r = $a * $b; d($r); $r = $a < $b; d($r); $r = $a <= $b; d($r); $r = $a == $b; d($r); $r = $a != $b; d($r); $r = $a === $b; d($r); $r = $a !== $b; d($r); if ($a < $b) { echo "lt"; } if ($a <= $b) { echo "le"; } if ($a == $b) { echo "eq"; } if ($a != $b) { echo "ne"; } if ($a === $b) { echo "id"; } if ($a !== $b) { echo "ni"; } echo "\n"; }
@@ -77,32 +77,33 @@ func TestVMQuickenedMatchesPlain(t *testing.T) {
 	type prog struct {
 		name, src string
 		every     bool // every step limit, not a sample
+		width     int
 	}
 	var progs []prog
 	for _, p := range quickPrograms {
-		progs = append(progs, prog{p.name, p.src, true})
+		progs = append(progs, prog{p.name, p.src, true, 64})
 	}
 	for _, p := range quickSampledPrograms {
-		progs = append(progs, prog{p.name, p.src, false})
+		progs = append(progs, prog{p.name, p.src, false, 64}, prog{p.name + "_32", p.src, false, 32})
 	}
 	for _, w := range loadVMWorkloads(t) {
 		src, err := os.ReadFile(filepath.Join("testdata", "vmbench", w.File))
 		if err != nil {
 			t.Fatal(err)
 		}
-		progs = append(progs, prog{"workload_" + w.Name, string(src), false})
+		progs = append(progs, prog{"workload_" + w.Name, string(src), false, 64})
 	}
 	total := 0
 	for _, pr := range progs {
 		t.Run(pr.name, func(t *testing.T) {
-			quick := phpProgram(t, pr.src)
+			quick := phpProgramWidth(t, pr.src, pr.width)
 			plain := unquickened(quick)
 			total += quickenedCount(quick)
 			show := func(r RunResult) string {
 				return fmt.Sprintf("end=%v steps=%d return=%s err=%v out=%q", r.End, r.Steps, encodeSnapshot(r.Return), r.Err, r.Output)
 			}
-			full := plain.Run(vmConfig(t, 64))
-			if got := quick.Run(vmConfig(t, 64)); show(got) != show(full) {
+			full := plain.Run(vmConfig(t, pr.width))
+			if got := quick.Run(vmConfig(t, pr.width)); show(got) != show(full) {
 				t.Fatalf("unlimited run differs\nquick: %s\nplain: %s", show(got), show(full))
 			}
 			limits := int(full.Steps) + 2
@@ -111,7 +112,7 @@ func TestVMQuickenedMatchesPlain(t *testing.T) {
 				stride = limits/700 + 1
 			}
 			for limit := 1; limit <= limits; limit += stride {
-				a, b := vmConfig(t, 64), vmConfig(t, 64)
+				a, b := vmConfig(t, pr.width), vmConfig(t, pr.width)
 				a.Steps, b.Steps = int64(limit), int64(limit)
 				if got, want := show(quick.Run(a)), show(plain.Run(b)); got != want {
 					t.Fatalf("step limit %d differs\nquick: %s\nplain: %s", limit, got, want)
@@ -120,7 +121,7 @@ func TestVMQuickenedMatchesPlain(t *testing.T) {
 			// A context cancelled from the start is seen at the first poll.
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
-			a, b := vmConfig(t, 64), vmConfig(t, 64)
+			a, b := vmConfig(t, pr.width), vmConfig(t, pr.width)
 			a.Context, b.Context = ctx, ctx
 			if got, want := show(quick.Run(a)), show(plain.Run(b)); got != want {
 				t.Fatalf("cancelled run differs\nquick: %s\nplain: %s", got, want)
@@ -153,7 +154,16 @@ func (c *cancelAfter) Write(p []byte) (int, error) {
 // sequence runs, so the poll of that Branch is the one that has to see the
 // cancellation, at the same step as the plain Branch (REQ-026).
 func TestVMQuickenedCancelledMidRun(t *testing.T) {
-	const src = `<?php function run() { $i = 0; $s = 0; do { $s = $s + $i; echo $i, ","; $i = $i + 1; } while ($i < 12); $j = 0; do { echo "j"; $j++; } while ($j != 6); return $s; } echo run();`
+	for _, src := range []string{
+		`<?php function run() { $i = 0; $s = 0; do { $s = $s + $i; echo $i, ","; $i = $i + 1; } while ($i < 12); $j = 0; do { echo "j"; $j++; } while ($j != 6); return $s; } echo run();`,
+		// The same loops on floats and on an integer compared with a float.
+		`<?php function run() { $i = 0.0; $s = 0.5; do { $s = $s + $i; echo $i, ","; $i = $i + 0.5; } while ($i < 6); $j = 0; do { echo "j"; $j = $j + 1.0; } while ($j != 6); return $s; } echo run();`,
+	} {
+		cancelledMidRun(t, src)
+	}
+}
+
+func cancelledMidRun(t *testing.T, src string) {
 	quick := phpProgram(t, src)
 	plain := unquickened(quick)
 	if quickenedCount(quick) == 0 {
