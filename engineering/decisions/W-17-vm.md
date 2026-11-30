@@ -884,7 +884,27 @@ workflow run 46384606371，commit `4707bf0`，10 輪的中位數，單位是每�
 
 ### 還沒做的
 
-型別特化與不裝箱的暫存器、`value` 表示法的原型、依運算元種類分的專用合併指令、比較加分支與 `foreach` 的合併、陣列元素的專用路徑、可原地附加的字串，都還沒開始。兩項採用的改動在 runner 上的前後對照還在量，量到之後補在這裡。
+型別特化與不裝箱的暫存器、`value` 表示法的原型、依運算元種類分的專用合併指令、比較加分支與 `foreach` 的合併、陣列元素的專用路徑、可原地附加的字串，都還沒開始。
+
+### runner 上的前後對照
+
+每一列是 stage9-pair 在兩種 runner 上交替 10 輪的結果，只列 benchstat 判定有差異、而且超過 1% 的工作量。
+
+| 對照 | workflow run | amd64 | arm64 |
+|---|---|---|---|
+| 暫存區重用，`4707bf0` 對 `82ba8de` | 46386559547 | Xeon 6975P：空程式 −42.2%，recursion −4.9%，array_foreach **+12.2%**，array_rw +2.8%，call +1.9%，array_assoc +1.6% | 空程式 −18.5%，recursion −3.6% |
+| 浮點合併，`82ba8de` 對 `c2e7a83` | 46386573786 | Xeon 8370C：float −73.2%，arith **+2.9%**，closure +2.1% | float −82.2%，generator +1.4%，arith +1.2% |
+| 全部，main `6fb439b` 對 `6c9e906` | 46390161912 | EPYC 7763：float −80.2%，空程式 −31.8%，array_rw −4.7%，array_assoc −4.5%，recursion −3.2%，generator −3.0%，arith −2.2%，closure **+7.5%**，array_foreach **+5.6%**，method **+4.1%**，concat +1.4% | float −82.1%，空程式 −16.3%，recursion −2.7%，arith **+2.4%** |
+
+改動後對 `php -n` 的比值（run 46390161912）：float 從 27.9 與 36.9 倍降到 5.2 與 6.5 倍，其他工作量和階段九結束時相同，arith 5.5 與 6.4 倍，array_rw 23.1 與 26.2 倍。空程式一次執行是 4,152 與 4,190 ns。
+
+**還沒解決的退步。** 這一批不能合併，因為量到變慢的工作量還沒有說明原因：
+
+- 三次量測的 amd64 runner 是三種 CPU，變慢的工作量每次不同：第一次是 array_foreach，第三次是 closure、method 與 array_foreach，同一次裡 array_rw 與 array_assoc 反而變快。舊的 benchmark 也一樣，`VMGenerators/send` 在第三次慢 12.6%，前兩次沒有差異。階段八 B 記錄過同一個現象（send 迴圈隨程式碼位置起伏 −3% 到 +14%），但這次沒有看機器碼，還不能說就是它。
+- arm64 的 runner 每次是同一種 CPU，結果比較穩定：arith 在浮點合併之後慢 1.2%，把結果改成一次寫入（`6c9e906`）之後整體仍慢 2.4%。`quickBinary` 多了浮點的分支，整數的路徑因此變長，這一項看起來是真的。`VMDispatch/array` 在暫存區重用之後慢 2%～3%，兩次量測都有。
+- 把 `vmState` 的新欄位移到最後（`6c9e906`）是為了排除欄位位移的影響。array_foreach 從 +12.2% 變成 +5.6%，但兩次是不同的 CPU，不能當成證據。
+
+下一步是在同一種 CPU 上分開這兩個原因：整數與浮點分成兩個合併指令，讓整數的路徑回到改動前的機器碼，再量 arith；暫存區重用則用模擬執行的指令數比對 `VMDispatch/array`，看多出來的工作在哪裡。
 
 
 
