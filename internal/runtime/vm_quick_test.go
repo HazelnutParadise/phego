@@ -468,3 +468,19 @@ func TestFastCycles(t *testing.T) {
 		}
 	}
 }
+
+// TestVMFastDeclinesSplitWindow checks the last guard on entering the
+// chain: registers and locals that are not one block. The registers'
+// slice can have room behind it by accident (append rounds a capacity
+// up), so only the address of the first local tells the two apart.
+func TestVMFastDeclinesSplitWindow(t *testing.T) {
+	fn := &vmFunction{nvals: 12, locals: 1}
+	regs := append([]value(nil), make([]value, 12)...)
+	if cap(regs) < 13 {
+		t.Skipf("the registers got capacity %d, with no room behind them", cap(regs))
+	}
+	f := &vmFrame{fn: fn, regs: regs, locals: make([]value, 1)}
+	if _, how := (&vmState{}).runFast(f, 0); how != fastNone {
+		t.Fatalf("the chain ran on a frame whose locals are another block (outcome %d)", how)
+	}
+}
