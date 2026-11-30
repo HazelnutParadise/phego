@@ -67,13 +67,16 @@ type vmInstr struct {
 }
 
 type vmFunction struct {
-	name       string
-	index      int
-	params     int
-	nvals      int // Value registers
-	nlocs      int // Location registers
-	locals     int
-	code       []vmInstr
+	name   string
+	index  int
+	params int
+	nvals  int // Value registers
+	nlocs  int // Location registers
+	locals int
+	code   []vmInstr
+	// quick is what the instruction loop dispatches from: code, with the
+	// first instruction of each quickened sequence replaced (vm_quick.go).
+	quick      []vmInstr
 	lines      []int32
 	files      []string // per instruction; "" for a synthetic position
 	kills      []uint32
@@ -409,6 +412,7 @@ func NewProgram(p *bytecode.Program) (*Program, error) {
 				}
 			}
 		}
+		f.quicken()
 		prog.funcs[i] = f
 		if i == prog.entry {
 			prog.mainLocal = make(map[string]int, len(f.localNames))

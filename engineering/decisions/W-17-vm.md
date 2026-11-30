@@ -688,6 +688,134 @@ send 迴圈的結果也隨 commit 與 CPU 來回變動：
 
 「不比 PHP 慢」的目標這個階段沒有達到。在 arm64 的 Linux 容器裡對 foreach 做的 profile（[profile-foreach](../implementation/evidence/W-17-vm/benchstat/stage8b/profile-foreach)，只看比例）：指令迴圈與值的操作約占 65%，恢復本身約 13%，取值與 key 約 12%，`yield` 約 4%。連沒有任何恢復的陣列走訪都比 PHP 慢約 32 倍，所以剩下的差距主要是每條指令的分派、參照計數與暫存器釋放，要在整個 VM 處理，恢復機制再省也追不上。
 
+## 階段九
+
+第八階段 B 量到連沒有 generator 的陣列走訪都比 PHP 慢約 32 倍，差距在指令迴圈與值的操作。這個階段先建立固定的量測，再依 profile 的大小處理。bytecode 格式不變，仍是 1.10。對應 REQ-001、REQ-025、REQ-026，T-029～T-032 維持 `not_run`。
+
+目標是每個工作量在 amd64 與 arm64 的 runner 上都不超過 PHP 8.5.12 的 3 倍。這一批四項改動做完，11 個工作量沒有一個達到，比值從 11～51 倍降到 6～37 倍。剩下的成本與需要的後續工作列在本節最後。
+
+### 量測
+
+- **工作量**：`internal/runtime/testdata/vmbench/workloads.json` 列出 11 個 PHP 程式與一個空程式，涵蓋整數運算、浮點運算、字串串接、整數鍵與字串鍵的陣列讀寫、`foreach`、函式呼叫、遞迴、方法與屬性、closure、generator。每個程式定義 `run()`，回傳一個整數，清單記下 PHP 8.5.12 回傳的值，兩邊執行前都先核對。
+- **Phego**：`BenchmarkVMWorkloads`，一次操作是一次完整的 `Run`。
+- **PHP**：`tools/vmbench-vs-php.sh` 在同一台機器上交替執行 Phego 與固定映像裡的 PHP，各 10 輪。PHP 在同一個行程裡重複呼叫 `run()`，所以不含啟動時間。`tools/vmbench_table.py` 取每一邊的中位數，先扣掉空程式的時間，再除以元素數，得到每個元素的時間與比值。
+- **PHP 的兩種設定**：比值對照的是 `php -n`，也就是關閉 OPcache 的 Zend 直譯器。同一個執行檔開啟 OPcache 與 tracing JIT 的時間列在另一欄當參考，產品目標最後要比的是它。
+- **前後對照**：「Runtime layout benchmarks」workflow 的 stage9-pair 工作用 `tools/benchstat-pair.sh`，把改動前後的兩個 commit 各自編成測試執行檔，在 amd64 與 arm64 的 runner 上交替執行 10 輪，每一輪先跑的一邊輪流換。每一項改動各量一次。
+- **限制**：Phego 以預設的 GOMAXPROCS 執行，Go 的垃圾回收可以用到其他核心，PHP 只有一條執行緒，會配置記憶體的工作量對 Phego 有利。benchstat 的原始輸出沒有扣掉空程式，比值以表格為準。
+
+原始輸出在 [benchstat/stage9](../implementation/evidence/W-17-vm/benchstat/stage9)。
+
+### 每條指令做了什麼
+
+改動前在 arm64 的 Linux 容器裡對每個工作量做 profile（[profile-baseline-9df66e8](../implementation/evidence/W-17-vm/benchstat/stage9/profile-baseline-9df66e8)，只看比例）。以 `$s = $s + $i` 為例，兩邊做的事：
+
+| | Phego（改動前） | PHP 8.5.12 |
+|---|---|---|
+| 指令數 | 4 條：兩條 Load 把變數複製到暫存器，Binary，Store 寫回變數 | 2 條：ADD 直接讀兩個變數（`ZEND_ADD_SPEC_TMPVARCV_TMPVARCV_HANDLER`，zend_vm_execute.h 第 14559 行），ASSIGN |
+| 每條指令的固定工作 | 記下 pc、步數加一並和下次檢查的步數比較、檢查 pc 範圍、`switch` 分派、檢查 kill 清單 | 跳到下一個 handler |
+| 值的搬移 | 每次 72 bytes | 每次 16 bytes |
+| 型別判斷 | Binary 呼叫 `fastBinary`，再依運算分支 | 兩次比較，handler 依運算元種類事先分好 |
+| 中斷檢查 | 回邊、呼叫、回傳與 Checkpoint 各查一次 context 的 channel | 回邊與呼叫讀一個旗標（`ZEND_VM_LOOP_INTERRUPT_CHECK`） |
+| 釋放暫存器 | kill 清單逐一檢查，純量什麼都不做 | 純量的暫存器不需要釋放 |
+
+profile 的比例：整數迴圈有 61% 在指令迴圈本身、14% 在 kill、10% 在 `fastBinary`。陣列讀寫有 32% 在 `claimValues` 與它呼叫的 `pendingValues`。方法呼叫有 27% 在釋放物件的路徑上，其中查 GC 候選根的 map 約 12%。函式呼叫有 27% 在返回時的 frame 清理。
+
+PHP 自己也合併指令並依型別分 handler，例如 `ZEND_IS_SMALLER_LONG_SPEC_TMPVARCV_CONST_JMPNZ` 把整數比較和條件跳躍做成一個 handler，`ZEND_PRE_INC_LONG_NO_OVERFLOW_SPEC_CV_RETVAL_UNUSED` 是結果沒人用的整數遞增。
+
+### 採用的四項
+
+每一項的時間是 stage9-pair 在兩種 runner 上的結果，只列 benchstat 判定有差異的工作量。
+
+| 項目 | commit | amd64 | arm64 |
+|---|---|---|---|
+| 合併指令 | `1dde03e` | arith −67.7%，generator −27.9%，array_foreach −22.9%，其餘 −7.9%～−18.3% | arith −77.0%，generator −32.5%，call −31.8%，其餘 −11.0%～−26.0% |
+| 已屬於本請求的值不走圖 | `ef6ad85` | array_rw −28.4%，array_foreach −24.3%，array_assoc −19.1%，method −14.3%，closure −8.7% | array_rw −30.2%，array_foreach −27.3%，array_assoc −19.7%，method −14.2%，closure −8.3% |
+| 記住上一個 GC 候選根 | `fd735be` | method −10.4%，closure −6.1%，array_rw −2.4% | method −15.1%，closure −7.3%，array_rw −3.0% |
+| frame 沒有東西要釋放時跳過 | `9f127ce` | recursion −17.5%，call −13.5%，closure −7.9%，method −4.9% | recursion −18.4%，call −13.3%，closure −8.4%，method −5.4% |
+
+**合併指令。** `NewProgram` 為每個函式多建一份和指令等長的 `quick`，指令迴圈從它分派。它只在一段可以合併的序列的第一條指令上不同：`[Load 或 Const] [Load 或 Const] Binary [Store 或 Branch]` 換成 `opQuickBinary`，結果暫存器馬上就沒人用的 IncDec 換成 `opQuickIncDec`。原本的指令留在 `f.code`，所以跳進序列中間、例外處理、backtrace 與所有讀 frame 指令的函式看到的都是格式裡的指令。
+
+- 合併指令先檢查序列裡每一條指令都會走最單純的路徑：運算元是整數、不是參照、變數有定義、沒有溢位、會被覆寫或略過的暫存器與變數裡沒有需要釋放的值、步數檢查不會落在序列中間。任何一項不成立時，它什麼都還沒改，迴圈改執行原本的第一條指令，之後的指令照舊逐條執行。
+- 檢查都成立時，它做完整段序列，照序列的指令數計步，回邊的 Branch 照原本的條件檢查取消。步數、步數上限與取消被看見的位置都和逐條執行相同。
+- 序列裡 Load、Const 寫的暫存器，以及被 Store 或 Branch 用掉的結果暫存器，都不寫。只有 liveness 分析已經把這個暫存器列進最後一次讀它的指令的 kill 清單時才合併，沒有 liveness 的函式不合併。kill 清單本來就不清純量，所以差別只在一個沒人會讀的暫存器裡留的是哪個純量。
+- 第一階段量過比較加分支的合併，結論是沒有好處。那次只省一次分派。這次省的是整段序列的值搬移、kill 檢查與分派，所以結果不同。
+
+**已屬於本請求的值不走圖。** `release` 與 `assignPHP` 對每個值呼叫 `claimValues`，它是 variadic 呼叫，建一個 closure，再用 type switch 走一遍。對純量，以及 owner 已經是這個 heap 的陣列、參照與物件（物件還要在它的 handle 上是活的），這趟走訪接受這個值，也沒有東西要認領。`heap.owned` 用固定時間做同樣的判斷，其他的值照舊走完整的檢查。這是同一個檢查的另一種寫法，接受與拒絕的值沒有變。
+
+**記住上一個 GC 候選根。** `release` 把計數還大於零的陣列與物件交給回收器的候選根緩衝，這是以 interface 為鍵的 map。迴圈裡反覆讀同一個變數時，每次都查同一個鍵。heap 現在記下最近一次確認在緩衝裡的陣列與物件各一個，遇到同一個就不查。項目只會在 `dropRoot` 與請求結束時離開緩衝，這兩處都清掉記下的值，所以緩衝的順序不變。PHP 的解構順序取決於這個順序。
+
+**frame 沒有東西要釋放時跳過。** 每個 frame 結束時，`releaseUnwound` 會解碼目前指令用到的暫存器、查 unwind 表、掃過所有暫存器。它只釋放裝著陣列、物件或參照的暫存器，以及這個 frame 開始但還沒呼叫的 call。兩者都沒有時它什麼都不做，現在先檢查這個條件。
+
+### 移動或改寫的檢查
+
+沒有檢查被拿掉。兩項有變化，都是等價的改寫：
+
+- `claimValues` 的所有權檢查：`heap.owned` 回傳真的每一種值，`pendingValues` 都直接接受而且沒有東西要認領。`TestOwnedAgreesWithPendingValues` 對 18 種值比對兩者，包含別的請求的、已釋放的、handle 過期的與 nil 的值。
+- 合併指令的步數與取消檢查：序列中間不會有步數檢查時才合併，回邊的取消檢查位置不變。`TestVMQuickenedMatchesPlain` 把 12 個檢查用的程式與 12 個工作量在有無合併下各執行一次，檢查用的程式在每個步數上限下比對結束方式、輸出、回傳值與步數。`TestVMQuickenedCancelledMidRun` 在每一次輸出時取消，比對停下的步數。
+
+每次指定都做的 `runtimeCheck`（heap 是否關閉、執行是否已停止、context 是否取消）沒有動。
+
+### 沒有採用與還沒做的
+
+- **`value` 的大小**：沒有做。合併指令之後，整數迴圈幾乎不再搬值，profile 上最大的項目換成所有權檢查、候選根與 frame 清理，所以先處理它們。不用 `unsafe` 時，三個指標欄位只能合成一個 interface，值最小約 32 bytes，要改約 780 處欄位存取，每次取指標多一次型別比對。要先做只換表示法的原型，量過再決定。
+- **減少取消檢查**：沒有做。迴圈每一圈在回邊與 Checkpoint 各查一次 channel，兩次之間沒有執行任何程式。省掉其中一次不影響同步取消的結果，但非同步取消被看見的位置最多晚一圈，這改變取消的行為，需要先決定。
+- **浮點運算的合併**：沒有做。合併指令只處理整數，浮點迴圈每個序列先檢查失敗再走原路。float 工作量在這一批之後是 27～37 倍，是最慢的一項。
+- **`fastBinary` 與合併指令共用整數運算**：沒有做。兩份邏輯相同，共用要在 `fastBinary` 多一次呼叫。現在由 `TestVMQuickBinaryMatchesFastBinary` 在 64 與 32 位元的溢位與除法邊界上比對兩者。
+
+### 觀察到的退步
+
+合併指令那一項讓 `BenchmarkVMDispatch` 與 `BenchmarkVMFrames` 的 fib 在 amd64 慢 5.5%～6.0%、arm64 慢 2.1%～2.3%。這兩個是手寫 bytecode 的遞迴，PHP 原始碼編出來的 recursion 工作量在同一次量測快 17.4% 與 24.1%。frame 清理那一項之後，fib 比合併前快 12%～13%。原因沒有查，可能是程式碼位置，也可能是手寫的 bytecode 走到檢查失敗的路徑。
+
+### 和 PHP 的比值
+
+改動前是 commit `9df66e8`（runtime 和 main `3d63409` 相同），改動後是 `2fdfa4c`。兩次的 amd64 runner 是不同的 CPU，PHP 自己的時間差了將近一倍，所以只比比值。float 是後來加的工作量，沒有改動前的數字。
+
+| 工作量 | amd64 改動前 | amd64 改動後 | arm64 改動前 | arm64 改動後 | 改動後對 PHP JIT（amd64／arm64） |
+|---|---|---|---|---|---|
+| arith | 23.4 | 5.8 | 27.4 | 6.2 | 28.5／25.2 |
+| float | | 27.3 | | 36.8 | 241.7／311.4 |
+| concat | 16.0 | 11.1 | 14.9 | 12.2 | 14.0／19.9 |
+| array_rw | 42.2 | 23.1 | 50.6 | 25.9 | 92.4／93.8 |
+| array_assoc | 29.0 | 17.8 | 29.1 | 18.5 | 69.8／57.1 |
+| array_foreach | 31.7 | 15.5 | 34.5 | 18.6 | 60.8／51.7 |
+| call | 22.8 | 14.6 | 25.5 | 14.9 | 58.9／44.9 |
+| recursion | 20.8 | 14.1 | 21.0 | 12.9 | 33.1／27.8 |
+| method | 29.0 | 19.4 | 32.0 | 18.4 | 126.6／72.5 |
+| closure | 22.1 | 15.7 | 26.0 | 14.9 | 46.6／34.0 |
+| generator | 11.2 | 7.9 | 13.5 | 9.1 | 11.1／10.9 |
+
+空程式一次執行，Phego 約 5,000～6,000 ns，PHP 約 10 ns。這是建立與清理一次執行的成本，上表已經扣掉。
+
+main `3d63409` 對 `2fdfa4c` 的累計前後對照（[final-2fdfa4c](../implementation/evidence/W-17-vm/benchstat/stage9/final-2fdfa4c)，amd64 是 EPYC 9V45）：arith 快 70.7% 與 76.9%，array_rw 快 45.5% 與 48.5%，call、method、closure 與 array_foreach 快 40%～45%，recursion 快 33.6% 與 38.0%，generator 快 30.9% 與 32.5%，concat 快 14.2% 與 17.3%。float 沒有可合併的序列，每個序列都先檢查失敗一次，累計仍快 12.6% 與 16.4%，所以檢查失敗的成本沒有讓它比改動前慢。W-14 的 `ExecutionCall` 快 15.8% 與 15.4%。
+
+### 還差多少、要靠什麼
+
+改動後的 profile 在 [profile-9f127ce](../implementation/evidence/W-17-vm/benchstat/stage9/profile-9f127ce)。每個工作量剩下的主要成本：
+
+| 工作量 | 剩下的成本 | 需要的工作 |
+|---|---|---|
+| arith | 合併後每圈約 11 次分派，每次分派的固定工作與通用的合併指令裡依模式分支 | 依運算元種類分出專用的合併指令，再來是 W-37 原生編譯 |
+| float | 沒有合併，每個序列先失敗一次 | 合併指令加上浮點與整數混浮點 |
+| concat | Go 的字串串接每次配置並複製，垃圾回收 | 可原地附加的字串表示 |
+| array_rw、array_assoc | ArraySet 經過 `storeElement`、`runtimeCheck`、鍵的正規化與 `assignPHP` 多層呼叫 | 整數鍵與字串鍵的專用路徑，檢查每次指定的 `runtimeCheck` 能不能交給 VM 既有的取消檢查 |
+| array_foreach | IterNext 與 IterKey 各一次分派，值複製到暫存器再 Store | 走訪加賦值的合併指令 |
+| call、recursion、closure | 進出 frame 時清 72 bytes 的值、每次呼叫與返回各查一次取消、參數經過引數堆疊 | 縮小 `value`，Load 加 Push 與函式開頭的合併 |
+| method | 上面呼叫的成本，加上 `$this` 與物件的參照計數、屬性的 inline cache 查找 | 同上，加上屬性讀寫的專用路徑 |
+| generator | 恢復與 `yield` 的固定成本 | 第八階段 B 留下的恢復路徑 |
+
+這些都是直譯器裡的工作。照這一批的幅度推估，直譯器做完後大約能到 PHP 直譯器的 3～5 倍，這是估計，沒有量過。要贏過開啟 JIT 的 PHP，需要 W-37 的原生編譯與 W-47 的 JIT。
+
+### 獨立審查
+
+dispatch 的 level 1（agy 的 Opus）回報第三方額度用完，level 2（Codex）沒有符合條件的模型，所以由內建的 Opus 在全新的 context 裡審查，只拿到需求與程式碼。審查者寫了 12 個 PHP 探測與 13 個縮小的工作量，在 64 與 32 位元、每一個步數上限下比對有無合併的結果，全部相同。它沒有找到行為差異，也沒有找到被拿掉的檢查。找到的問題都修了：
+
+- **P2**：benchmark 的合併候選 `fusedProgram` 只改了 `f.code`，迴圈改從 `quick` 分派之後，`BenchmarkVMDispatch/fused` 與 `TestVMCandidatesAgree` 實際執行的是合併指令的版本。現在兩份都換，`TestVMFusedCandidateIsDispatched` 在修正前會失敗。上面各項的 fused 數字因此不採用。
+- **P3**：步數上限的掃描對超過 700 步的程式只抽樣，commit `1dde03e` 的說明卻寫每個上限。現在檢查用的程式掃每一個上限，只有上萬步的工作量抽樣。原本的取消測試只測一開始就取消，補了 `TestVMQuickenedCancelledMidRun`。
+- **P3**：`quicken` 在右運算元的暫存器與來源索引都是 0 時可能比對兩次。liveness 會在寫入處就把這種沒人用的寫入列進 kill 清單，所以編譯出來的程式走不到，現在用運算元的模式排除。
+- 量測方法的四點：PHP 沒有開 OPcache 與 JIT（加了 JIT 一欄並在表格註明）、前後對照每輪固定先跑改動前（改成輪流）、沒有檢查失敗的工作量（加了 float）、benchstat 原始輸出沒有扣掉空程式（寫進腳本說明）。Go 的垃圾回收用到其他核心這一點沒有另外量，列在上面的限制。
+- 成本相同的改進採用一項：frame 沒有東西要釋放的檢查移進 `releaseUnwound`，另外兩個呼叫者也受益。
+
+
 
 
 `TestW17PHP8512Programs` 把 `tests/vm/w17/cases` 的 90 個程式交給 Phego 執行，和固定映像中 PHP 8.5.12 的輸出、錯誤文字與退出碼逐位元組比對。每個程式跑三種錯誤模式（只顯示、只記錄、兩者都開），三個 profile 各 270 項。

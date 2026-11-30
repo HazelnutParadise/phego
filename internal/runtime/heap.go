@@ -71,6 +71,12 @@ type heap struct {
 	bucketChunks  int               // bucket chunks made, which sizes the next one
 	liveObjects   int               // non-nil entries of objects
 	roots         map[gcNode]uint64 // possible cycle roots with buffering order
+	// rootedArray and rootedObject are the array and the object release
+	// last found in or added to roots, or nil: a loop that keeps taking
+	// and dropping an owner of the same value skips the map. dropRoot and
+	// shutdown, the only places an entry leaves roots, clear them.
+	rootedArray   *phpArray
+	rootedObject  *object
 	rootSlots     []gcNode
 	freeRootSlots []int
 	closed        bool
@@ -296,8 +302,10 @@ func (h *heap) release(v value) error {
 		v.object.refcount--
 		return nil
 	}
-	if err := h.claimValues(v); err != nil {
-		return err
+	if !h.owned(&v) {
+		if err := h.claimValues(v); err != nil {
+			return err
+		}
 	}
 	switch v.kind {
 	case valueResource:
@@ -307,13 +315,23 @@ func (h *heap) release(v value) error {
 		if v.array.refcount == 0 {
 			return h.freeArray(v.array)
 		}
-		h.possibleRoot(v.array)
+		if v.array != h.rootedArray {
+			h.possibleRoot(v.array)
+			if !h.closed {
+				h.rootedArray = v.array
+			}
+		}
 	case valueObject:
 		v.object.refcount--
 		if v.object.refcount == 0 {
 			return h.deleteObject(v.object)
 		}
-		h.possibleRoot(v.object)
+		if v.object != h.rootedObject {
+			h.possibleRoot(v.object)
+			if !h.closed {
+				h.rootedObject = v.object
+			}
+		}
 	case valueReference:
 		v.ref.refcount--
 		if v.ref.refcount == 0 {
@@ -346,6 +364,16 @@ func (h *heap) possibleRoot(n gcNode) {
 }
 
 func (h *heap) dropRoot(n gcNode) {
+	switch n := n.(type) {
+	case *phpArray:
+		if n == h.rootedArray {
+			h.rootedArray = nil
+		}
+	case *object:
+		if n == h.rootedObject {
+			h.rootedObject = nil
+		}
+	}
 	if index, ok := h.roots[n]; ok {
 		h.rootSlots[index] = nil
 		h.freeRootSlots = append(h.freeRootSlots, int(index))
@@ -566,8 +594,10 @@ func (h *heap) assignPHP(slot *value, v value, strict bool) error {
 	if err := h.runtimeCheck(); err != nil {
 		return err
 	}
-	if err := h.claimValues(*slot, v); err != nil {
-		return err
+	if !h.owned(slot) || !h.owned(&v) {
+		if err := h.claimValues(*slot, v); err != nil {
+			return err
+		}
 	}
 	v = v.deref()
 	if v.kind == valueResource {
@@ -1596,6 +1626,7 @@ func (h *heap) shutdown(globals *value) error {
 	h.objects, h.liveObjects, h.roots, h.freeHandles = nil, 0, nil, nil
 	h.bucketSpare = nil
 	h.rootSlots, h.freeRootSlots = nil, nil
+	h.rootedArray, h.rootedObject = nil, nil
 	h.enums, h.typedSources = nil, nil
 	h.classStatics = nil
 	h.classes = nil

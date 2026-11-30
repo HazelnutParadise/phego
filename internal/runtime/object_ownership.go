@@ -7,12 +7,42 @@ import "fmt"
 // Runtime-owned nodes may use a constant-time check because all writes preserve
 // their request ownership. Low-level unclaimed builders require a graph walk.
 func (h *heap) claimValues(values ...value) error {
+	all := true
+	for i := range values {
+		if !h.owned(&values[i]) {
+			all = false
+			break
+		}
+	}
+	if all {
+		return nil
+	}
 	pending, err := h.pendingValues(values...)
 	if err != nil {
 		return err
 	}
 	h.commitValueOwnership(pending)
 	return nil
+}
+
+// owned reports that v is a scalar, or an array, reference or object this
+// request already owns. pendingValues accepts exactly these without an
+// error and finds nothing to claim in them, so a caller may skip it; every
+// other value (unclaimed, foreign, freed, nil, a resource) takes the full
+// check.
+func (h *heap) owned(v *value) bool {
+	switch v.kind {
+	case valueArray:
+		return v.array != nil && v.array.owner == h
+	case valueReference:
+		return v.ref != nil && v.ref.owner == h
+	case valueObject:
+		o := v.object
+		return o != nil && o.owner == h && !o.freed && h.liveObject(o.handle) == o
+	case valueResource:
+		return false
+	}
+	return true
 }
 
 func (h *heap) commitValueOwnership(pending []gcNode) {

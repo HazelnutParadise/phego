@@ -140,7 +140,9 @@ func fusedProgram(p *Program) *Program {
 				code[pc].op = opFusedCompareBranch
 			}
 		}
-		f.code = code
+		// The loop dispatches from quick: the candidate measures the fused
+		// compare and branch alone, without the quickened sequences.
+		f.code, f.quick = code, code
 	}
 	return &q
 }
