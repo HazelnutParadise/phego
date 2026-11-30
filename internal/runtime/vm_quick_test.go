@@ -404,7 +404,7 @@ func TestVMFastOpsMatchFastBinary(t *testing.T) {
 							}
 							specializeFast(&fn.fast[0], []value{y})
 							win := []value{x, y, {}}
-							f := &vmFrame{fn: fn, regs: win, win: win}
+							f := &vmFrame{fn: fn, regs: win}
 							s := &vmState{h: h, next: 1 << 40, steps: 1, prog: &Program{consts: []value{y}}}
 							npc, how := s.runFast(f, 0)
 							want, ok := s.fastBinary(bop, x, y)

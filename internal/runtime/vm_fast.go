@@ -510,10 +510,13 @@ func numericBinary(op bytecode.BinaryOp, x, y *value) (fr float64, cond bool, ki
 // charged. See the outcomes above.
 func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 	fn := f.fn
-	win := f.win
 	nv := fn.nvals
-	if len(win) != nv+fn.locals || len(f.regs) != nv || len(f.locals) != fn.locals ||
-		nv > 0 && &win[0] != &f.regs[0] || fn.locals > 0 && &win[nv] != &f.locals[0] {
+	// The window: regs with locals right behind them in the same block.
+	if len(f.regs) != nv || len(f.locals) != fn.locals || cap(f.regs) < nv+fn.locals {
+		return pc, fastNone
+	}
+	win := f.regs[:nv+fn.locals]
+	if fn.locals > 0 && &win[nv] != &f.locals[0] {
 		return pc, fastNone
 	}
 	for _, m := range fn.fastLocs {

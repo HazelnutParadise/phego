@@ -294,7 +294,6 @@ func (s *vmState) createGenerator(f *vmFrame, pc int) error {
 	o := v.object
 	gf := new(vmFrame)
 	*gf = *f
-	gf.win = nil
 	if vmGenSplitStorage {
 		gf.regs = append([]value(nil), f.regs...)
 		gf.locals = append([]value(nil), f.locals...)
@@ -304,8 +303,7 @@ func (s *vmState) createGenerator(f *vmFrame, pc int) error {
 		vals := make([]value, len(f.regs)+len(f.locals))
 		copy(vals, f.regs)
 		copy(vals[len(f.regs):], f.locals)
-		gf.regs, gf.locals = vals[:len(f.regs):len(f.regs)], vals[len(f.regs):]
-		gf.win = vals
+		gf.regs, gf.locals = vals[:len(f.regs)], vals[len(f.regs):]
 	}
 	gf.locs = append([]int32(nil), f.locs...)
 	gf.elems = make([]*value, len(f.elems))
