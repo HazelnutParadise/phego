@@ -143,7 +143,7 @@
     "internal/runtime/vm_oracle_test.go": "bf87fcd3e997a902e31e57c00dafc71599d1cdd7bf4b1f3c15b3fc70cc05b3a6",
     "internal/runtime/vm_program.go": "bf0700574352d72865a1e4a9386bfed634b06c51e5a61f9c401b2b11bee4f612",
     "internal/runtime/vm_quick.go": "19f63ce1c737fa50e50ac08f75a0cad34e094136c42e126de30b3918b95d3fe1",
-    "internal/runtime/vm_quick_test.go": "dcaf5046aa6a60a57d563c8616735aa08636f1228f36dc8cd289f7266e452a28",
+    "internal/runtime/vm_quick_test.go": "d7eea87d76d2ca7858e592aa43a4dfface82a2d661c79e652a7c4fd2d84e2f33",
     "internal/runtime/vm_ranges.go": "f0d0f1e42644ef7e5e77f3af01164727365d1cf218818ca66cd6e13c04c18b50",
     "internal/runtime/vm_reference_test.go": "65e29d49d14699c43a7a5a511fc229300c74eb455cf55d41c5e117e582e98576",
     "internal/runtime/vm_refs.go": "ea8fdf9ba278ea7a83d8dc2e21534b23a9dca624b774cc872cc9eadcd060cea4",
@@ -471,10 +471,10 @@
       "result": "Phego is 3.1 to 18.2 times PHP (php -n) on amd64 and 2.6 to 18.2 times on arm64; against main float -87.8% and -90.1%, array_rw -57.3% and -58.9%, arith -45.0% and -56.6%, an empty run -32.3% and -17.0%; slower than main: closure +0.7% and generator +0.2% on arm64, concat +1.9% (p=0.043) on amd64; the 0.2 times bound is not reached on any workload"
     },
     {
-      "command": "three independent reviews: 6fb439b..c2e7a83, 82b577c..347e2f4, 347e2f4..6e6ac71",
+      "command": "four independent reviews: 6fb439b..c2e7a83, 82b577c..347e2f4, 347e2f4..6e6ac71, e4fde08..6b535d3",
       "exit_code": 0,
       "log": "W-17-vm/benchstat/stage9b/README.md",
-      "result": "each by one reviewer given the requirement and the code only (the built-in Opus in a fresh context; the dispatch levels before it were not retried after agy quota exhaustion and no eligible Codex model on 2026-11-28): no behaviour, step, cancellation or isolation difference found; findings were measurement gaps, performance and tests, fixed in c2b35a0, f932135 and e4fde08; 6b535d3 was not reviewed"
+      "result": "each by one reviewer given the requirement and the code only (the built-in Opus in a fresh context; the dispatch levels before it were not retried after agy quota exhaustion and no eligible Codex model on 2026-11-28): no behaviour, step, cancellation or isolation difference found; findings were measurement gaps, performance and tests, fixed in c2b35a0, f932135, e4fde08 and f8da483 (a test for an unexercised guard)"
     }
   ],
   "limits": [
@@ -493,7 +493,7 @@
     "The stage 9 profiles were taken in a container on a shared development machine: shares only.",
     "Stage 9B did not reach its acceptance bound of at most 0.2 times PHP 8.5.12 (php -n) on any workload: on 6b535d3 the ratios are 3.1 to 18.2 on amd64 and 2.6 to 18.2 on arm64.",
     "Stage 9B: against main, 6b535d3 is slower on closure (+0.7%) and generator (+0.2%) on arm64 and on concat (+1.9%, p=0.043) on amd64; the cause was not found. The amd64 runner was a different CPU model in most runs, and the generator workload moved between -6.6% and +13.6% across them before 6b535d3.",
-    "Stage 9B: commit 6b535d3 (no window field on the frame) has no independent review, and no Codex review has run on the pull request."
+    "Stage 9B: the Codex review reported its usage limit on 2026-11-30, so the four independent reviews stand in for it (AGENTS.md)."
   ],
   "artifacts": {
     "benchstat/Dispatch-ubuntu-24.04-arm/BenchmarkVMDispatch.benchstat.txt": {
