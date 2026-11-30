@@ -86,6 +86,7 @@ type vmFunction struct {
 	fast       []fastOp
 	fastAt     []int32
 	fastLocs   []fastLoc
+	fastRegs   []uint32
 	lines      []int32
 	files      []string // per instruction; "" for a synthetic position
 	kills      []uint32

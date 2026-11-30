@@ -362,3 +362,77 @@ func TestMulExact64MatchesPHPNum(t *testing.T) {
 		}
 	}
 }
+
+// TestVMFastOpsMatchFastBinary runs each operation of the chain by itself,
+// with the right operand in a register and as a constant, over the integer
+// edges of both widths, and compares it with fastBinary,
+// which the plain Binary uses: the chain, quickBinary and fastBinary are
+// three copies of the same arithmetic.
+func TestVMFastOpsMatchFastBinary(t *testing.T) {
+	ints := []int64{0, 1, -1, 2, -2, 3, 7, 46341, -46341, 3037000499, 3037000500, 1<<31 - 1, -1 << 31, 1 << 31, 1<<62 + 5, 1<<63 - 1, -1 << 63, -1<<63 + 1}
+	codes := map[bytecode.BinaryOp]uint8{bytecode.Add: fAdd, bytecode.Subtract: fSub, bytecode.Multiply: fMul, bytecode.Modulo: fMod,
+		bytecode.BitAnd: fAnd, bytecode.BitOr: fOr, bytecode.BitXor: fXor, bytecode.Less: fLtBr, bytecode.LessOrEqual: fLeBr,
+		bytecode.Equal: fEqBr, bytecode.NotEqual: fNeBr, bytecode.Identical: fIdBr, bytecode.NotIdentical: fNiBr}
+	for _, width := range []int{64, 32} {
+		h, err := newHeap(width)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var vals []value
+		for _, i := range ints {
+			if h.inRange(i) {
+				vals = append(vals, value{kind: valueInt, integer: i})
+			}
+		}
+		for bop, code := range codes {
+			for _, x := range vals {
+				for _, y := range vals {
+					for _, constant := range []bool{false, true} {
+						for _, stored := range []bool{false, true} {
+							branch := code >= fLtBr && code <= fNiBr
+							if stored && !branch {
+								continue
+							}
+							op := fastOp{code: code, n: 3, bop: uint8(bop), x: 0, y: 1, yc: constant, dst: 2, next: 1, alt: 2, npc: 10, apc: 20, at: 2}
+							if stored {
+								op.code = fCmp // the comparison stored as a bool
+								op.alt = 1
+							}
+							fn := &vmFunction{nvals: 3, fast: []fastOp{op, {code: fExit, pc: 10, npc: 10}, {code: fExit, pc: 20, npc: 20}}, fastAt: []int32{1}, quick: []vmInstr{{op: opFast}}}
+							if constant {
+								fn.fast[0].y = 0
+							}
+							specializeFast(&fn.fast[0], []value{y})
+							win := []value{x, y, {}}
+							f := &vmFrame{fn: fn, regs: win, win: win}
+							s := &vmState{h: h, next: 1 << 40, steps: 1, prog: &Program{consts: []value{y}}}
+							npc, how := s.runFast(f, 0)
+							want, ok := s.fastBinary(bop, x, y)
+							what := fmt.Sprintf("width %d op %d (%+v, %+v) constant=%v stored=%v", width, bop, x, y, constant, stored)
+							if ran := how == fastGo; ran != ok {
+								t.Fatalf("%s: chain ran=%v (outcome %d), fastBinary ok=%v", what, ran, how, ok)
+							}
+							if !ok {
+								if win[2] != (value{}) || s.steps != 1 {
+									t.Fatalf("%s: a failed operation changed the frame or the steps", what)
+								}
+								continue
+							}
+							if s.steps != 3 {
+								t.Fatalf("%s: steps are %d, want 3", what, s.steps)
+							}
+							switch {
+							case branch && !stored:
+								if taken := npc == 10; taken != want.boolean || npc != 10 && npc != 20 {
+									t.Fatalf("%s: branch went to %d, fastBinary %+v", what, npc, want)
+								}
+							case win[2] != want:
+								t.Fatalf("%s: chain %+v, fastBinary %+v", what, win[2], want)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}

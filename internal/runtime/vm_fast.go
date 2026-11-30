@@ -31,10 +31,13 @@ import (
 //   - the location registers the sequences read name the locals the
 //     function's Local instructions give them (fastLocs). No fastOp writes
 //     a location register.
-//   - no Value register holds an array, object or reference. A sequence
+//   - none of the Value registers the chain's sequences write or leave
+//     unwritten (fastRegs: their temporaries, register destinations and
+//     IncDec results) holds an array, object or reference. A sequence
 //     skips the writes of its temporaries, which is only right when those
 //     registers hold nothing to release; fastOps write scalars only, so
-//     what holds on entry holds throughout.
+//     what holds on entry holds throughout. Other registers, such as the
+//     one a foreach keeps its array in, are not touched by the chain.
 const opFast bytecode.Opcode = 0xff03
 
 // fastOp codes.
@@ -97,9 +100,11 @@ type fastLoc struct {
 
 // runFast outcomes.
 const (
-	fastNone = iota // nothing ran: run the plain instruction at pc
-	fastGo          // go on at the returned pc, whose step is not charged
-	fastStop        // the run ended
+	fastNone  = iota // nothing ran: run the quickened instruction at pc
+	fastGo           // go on at the returned pc, whose step is not charged
+	fastStop         // the run ended
+	fastPlain        // nothing ran and an operand check failed: run the plain instruction at pc
+	fastGuard        // as fastGo, and the operation at that pc failed an operand check
 )
 
 // buildFast decodes f.quick into f.fast and marks the entries. It runs
@@ -123,14 +128,24 @@ func (f *vmFunction) buildFast(consts []value) {
 			locOf[in.a] = want
 		}
 	}
-	used := make(map[uint32]bool)
+	// usedLocs and usedRegs are what the accepted operations rely on:
+	// the location registers they read through, and the Value registers
+	// they write or leave unwritten (a sequence's temporaries and register
+	// destination, an IncDec's result). opLocs and opRegs collect them for
+	// the operation being decoded.
+	usedLocs, usedRegs := make(map[uint32]bool), make(map[uint32]bool)
+	var opLocs, opRegs []uint32
 	local := func(reg uint32) (int32, bool) {
 		want, ok := locOf[reg]
 		if !ok || want <= 0 || int(want) > f.locals || int(reg) >= f.nlocs {
 			return 0, false
 		}
-		used[reg] = true
+		opLocs = append(opLocs, reg)
 		return int32(f.nvals) + want - 1, true
+	}
+	temp := func(reg uint32) bool {
+		opRegs = append(opRegs, reg)
+		return int(reg) < f.nvals
 	}
 	operand := func(mode uint16, field uint32) (slot int32, isConst, ok bool) {
 		switch mode {
@@ -138,15 +153,16 @@ func (f *vmFunction) buildFast(consts []value) {
 			return int32(field), false, int(field) < f.nvals
 		case quickLocal:
 			slot, ok = local(field & 0xffff)
-			return slot, false, ok
+			return slot, false, ok && temp(field>>16)
 		}
-		return int32(field & 0xffff), true, true
+		return int32(field & 0xffff), true, temp(field >> 16)
 	}
 	var ops []fastOp
 	at := make([]int32, len(f.code))
 	for pc := range f.code {
 		q := &f.quick[pc]
 		op := fastOp{pc: int32(pc), n: 1, next: -1, alt: -1}
+		opLocs, opRegs = opLocs[:0], opRegs[:0]
 		switch q.op {
 		case opQuickBinary:
 			modes := q.nkill
@@ -162,16 +178,19 @@ func (f *vmFunction) buildFast(consts []value) {
 			compare := quickCompareOp(bytecode.BinaryOp(q.aux))
 			switch modes >> 4 & 3 {
 			case quickReg:
-				if int(q.a) >= f.nvals {
+				if !temp(q.a) {
 					continue
 				}
 				op.dst = int32(q.a)
 			case quickLocal:
-				if op.dst, ok = local(q.a & 0xffff); !ok {
+				if op.dst, ok = local(q.a & 0xffff); !ok || !temp(q.a>>16) {
 					continue
 				}
 				op.dl = true
 			default:
+				if !temp(q.a >> 16) {
+					continue
+				}
 				op.at = int32(pc) + int32(op.n) - 1
 				op.npc, op.apc = int32(q.kill), int32(q.cache)
 			}
@@ -217,7 +236,7 @@ func (f *vmFunction) buildFast(consts []value) {
 			}
 		case opQuickIncDec:
 			slot, ok := local(q.b)
-			if !ok {
+			if !ok || !temp(q.a) {
 				continue
 			}
 			op.x, op.dst, op.dl = slot, slot, true
@@ -241,6 +260,12 @@ func (f *vmFunction) buildFast(consts []value) {
 		}
 		ops = append(ops, op)
 		at[pc] = int32(len(ops))
+		for _, r := range opLocs {
+			usedLocs[r] = true
+		}
+		for _, r := range opRegs {
+			usedRegs[r] = true
+		}
 	}
 	inCode := func(pc int32) bool { return pc >= 0 && int(pc) < len(f.code) }
 	for i := range ops {
@@ -256,20 +281,13 @@ func (f *vmFunction) buildFast(consts []value) {
 	}
 	for i := range ops {
 		op := &ops[i]
-		op.gen = op.code
 		if inCode(op.npc) && at[op.npc] != 0 {
 			op.next = at[op.npc] - 1
 		}
 		if op.code >= fLtBr && op.code <= fNiBr && inCode(op.apc) && at[op.apc] != 0 {
 			op.alt = at[op.apc] - 1
 		}
-		if !op.xc && op.yc && int(op.y) < len(consts) && consts[op.y].kind == valueInt {
-			k := consts[op.y].integer
-			spec := map[uint8]uint8{fAdd: fAddI, fSub: fSubI, fMul: fMulI, fMod: fModI, fLtBr: fLtBrI, fLeBr: fLeBrI, fEqBr: fEqBrI, fIdBr: fEqBrI, fNeBr: fNeBrI, fNiBr: fNeBrI}
-			if c, ok := spec[op.code]; ok && (c != fModI || k != 0 && k != -1) {
-				op.code, op.k = c, k
-			}
-		}
+		specializeFast(op, consts)
 	}
 	quick := append([]vmInstr(nil), f.quick...)
 	// The loop enters the chain where a sequence is followed by another
@@ -330,8 +348,44 @@ func (f *vmFunction) buildFast(consts []value) {
 	}
 	f.quickBase = f.quick
 	f.quick, f.fast, f.fastAt = quick, ops, at
-	for reg := range used {
+	for reg := range usedLocs {
 		f.fastLocs = append(f.fastLocs, fastLoc{reg: reg, want: locOf[reg]})
+	}
+	for reg := range usedRegs {
+		f.fastRegs = append(f.fastRegs, reg)
+	}
+}
+
+// specializeFast sets op.gen and gives a sequence whose right operand is an
+// integer constant its specialized code.
+func specializeFast(op *fastOp, consts []value) {
+	op.gen = op.code
+	if !op.xc && op.yc && int(op.y) < len(consts) && consts[op.y].kind == valueInt {
+		k := consts[op.y].integer
+		c := uint8(0)
+		switch op.code {
+		case fAdd:
+			c = fAddI
+		case fSub:
+			c = fSubI
+		case fMul:
+			c = fMulI
+		case fMod:
+			if k != 0 && k != -1 {
+				c = fModI
+			}
+		case fLtBr:
+			c = fLtBrI
+		case fLeBr:
+			c = fLeBrI
+		case fEqBr, fIdBr:
+			c = fEqBrI
+		case fNeBr, fNiBr:
+			c = fNeBrI
+		}
+		if c != 0 {
+			op.code, op.k = c, k
+		}
 	}
 }
 
@@ -405,8 +459,8 @@ func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 			return pc, fastNone
 		}
 	}
-	for i := 0; i < nv; i++ {
-		if win[i].kind >= valueArray {
+	for _, r := range fn.fastRegs {
+		if win[r].kind >= valueArray {
 			return pc, fastNone
 		}
 	}
@@ -710,9 +764,18 @@ chain:
 		}
 		op = &ops[op.alt]
 	}
+	// The loop ended on a step check (the loop makes it) or on an
+	// operation's own check, which the same operation would fail again.
+	guard := steps+int64(op.n) < next
 	if steps == start {
+		if guard {
+			return pc, fastPlain
+		}
 		return pc, fastNone
 	}
 	s.steps = steps
+	if guard && fn.quick[op.pc].op == opFast {
+		return int(op.pc), fastGuard
+	}
 	return int(op.pc), fastGo
 }
