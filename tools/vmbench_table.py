@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prints the Phego / PHP table of one tools/vmbench-vs-php.sh run.
 
-Usage: vmbench_table.py WORKLOADS_JSON PHEGO_BENCH PHP_BENCH [PHP_JIT_BENCH]
+Usage: vmbench_table.py WORKLOADS_JSON PHEGO_BENCH PHP_BENCH [PHP_JIT_BENCH [FLOOR_BENCH]]
 
 For every workload it takes the median ns/op of each side over the rounds,
 subtracts that side's median for the empty workload (what one run costs
@@ -9,6 +9,13 @@ with no work) and divides by the workload's element count. The ratio is
 Phego's time per element over PHP's, PHP being php -n: the Zend
 interpreter with OPcache off. PHP_JIT_BENCH adds PHP with OPcache and the
 tracing JIT on, for reference.
+
+The target column is 0.2 times PHP's time per element: the W-17 stage 9B
+acceptance bound, which every workload must be at or under on amd64 and
+arm64. FLOOR_BENCH (BenchmarkVMWorkloadFloor) adds two bounds measured in
+the same rounds: the workload written directly in Go, and hand-compiled
+for an idealised Go interpreter. They time a bare function, so nothing is
+subtracted from them.
 """
 import json
 import re
@@ -30,9 +37,24 @@ def medians(path):
     }
 
 
+FLOOR = re.compile(r"^BenchmarkVMWorkloadFloor/(native|interp)/(\S+?)-\d+\s+\d+\s+([0-9.]+) ns/op")
+TARGET = 0.2
+
+
+def floors(path):
+    samples = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            m = FLOOR.match(line)
+            if m:
+                samples.setdefault((m.group(1), m.group(2)), []).append(float(m.group(3)))
+    return {key: statistics.median(v) for key, v in samples.items()}
+
+
 def main():
     workloads_path, phego_path, php_path = sys.argv[1:4]
     jit, jit_n = medians(sys.argv[4]) if len(sys.argv) > 4 else ({}, {})
+    floor = floors(sys.argv[5]) if len(sys.argv) > 5 else {}
     with open(workloads_path, encoding="utf-8") as f:
         workloads = json.load(f)
     phego, phego_n = medians(phego_path)
@@ -45,8 +67,14 @@ def main():
     if jit:
         head += " PHP JIT ns/elem | Phego / PHP JIT |"
         rule += "---:|---:|"
+    head += " target ns/elem | met |"
+    rule += "---:|---|"
+    if floor:
+        head += " Go native ns/elem | ideal interpreter ns/elem |"
+        rule += "---:|---:|"
     print(head)
     print(rule)
+    unmet = []
     for w in workloads:
         name = w["name"]
         if name == "empty":
@@ -61,8 +89,17 @@ def main():
                 row += f" {c:.1f} | {a / c:.1f}x |" if c > 0 else f" {c:.1f} | n/a |"
             else:
                 row += " n/a | n/a |"
+        met = b > 0 and a <= TARGET * b
+        if not met:
+            unmet.append(name)
+        row += f" {TARGET * b:.2f} | {'yes' if met else 'no'} |"
+        if floor:
+            for kind in ("native", "interp"):
+                v = floor.get((kind, name))
+                row += f" {v / w['elems']:.2f} |" if v is not None else " |"
         print(row)
     print()
+    print(f"Target: Phego at most {TARGET} times php -n on every workload. Not met: {', '.join(unmet) if unmet else 'none'}.")
     print("PHP is php -n (the Zend interpreter, OPcache off); PHP JIT is the same binary with OPcache and the tracing JIT on.")
     print(f"One run with no work (empty): Phego {phego['empty']:.0f} ns, PHP {php['empty']:.0f} ns.")
 

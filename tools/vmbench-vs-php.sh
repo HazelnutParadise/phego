@@ -10,8 +10,10 @@
 #   NAME   prefix of the output files
 #   IMAGE  the pinned PHP image of this machine's architecture
 # Run from the repository root. Needs go, docker, python3 and benchstat on
-# PATH. Writes OUT_DIR/NAME.{phego,php,phpjit,benchstat}.txt and
-# OUT_DIR/NAME.table.md.
+# PATH. Writes OUT_DIR/NAME.{phego,php,phpjit,floor,benchstat}.txt and
+# OUT_DIR/NAME.table.md. NAME.floor.txt is BenchmarkVMWorkloadFloor from the
+# same test binary in the same rounds: the workloads written directly in Go
+# and hand-compiled for an idealised interpreter, as bounds for the table.
 #
 # PHP times run() inside one process, so its start-up is not counted. A
 # Phego op is one complete Run; the table subtracts the empty workload from
@@ -29,6 +31,7 @@ trap 'rm -rf "$work"' EXIT
 CGO_ENABLED=0 go test -c -o "$work/runtime.test" ./internal/runtime
 # Not "key: value" lines: benchstat would read those as configuration.
 echo "# commit $(git rev-parse HEAD)" > "$out/$name.phego.txt"
+echo "# commit $(git rev-parse HEAD)" > "$out/$name.floor.txt"
 echo "# $image php -n tools/php-vmbench.php" > "$out/$name.php.txt"
 jit=(-d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M)
 echo "# $image php -n ${jit[*]} tools/php-vmbench.php" > "$out/$name.phpjit.txt"
@@ -40,6 +43,7 @@ for w in json.load(open(sys.argv[1])):
 PY
 for ((round = 1; round <= rounds; round++)); do
   (cd internal/runtime && "$work/runtime.test" -test.run '^$' -test.bench '^BenchmarkVMWorkloads$' -test.benchmem -test.count 1) >> "$out/$name.phego.txt"
+  (cd internal/runtime && "$work/runtime.test" -test.run '^$' -test.bench '^BenchmarkVMWorkloadFloor$' -test.count 1) >> "$out/$name.floor.txt"
   while IFS=$'\t' read -r sub file elems want; do
     docker run --rm --network none -v "$PWD:/r:ro" "$image" php -n /r/tools/php-vmbench.php "/r/$dir/$file" "$sub" "$elems" "$procs" VMWorkloads "$want" >> "$out/$name.php.txt"
     docker run --rm --network none -v "$PWD:/r:ro" "$image" php -n "${jit[@]}" /r/tools/php-vmbench.php "/r/$dir/$file" "$sub" "$elems" "$procs" VMWorkloads "$want" >> "$out/$name.phpjit.txt"
@@ -47,4 +51,4 @@ for ((round = 1; round <= rounds; round++)); do
 done
 # The PHP lines carry no goos, goarch, pkg or cpu keys.
 benchstat -ignore goos,goarch,pkg,cpu "phego=$out/$name.phego.txt" "php=$out/$name.php.txt" | tee "$out/$name.benchstat.txt"
-python3 tools/vmbench_table.py "$dir/workloads.json" "$out/$name.phego.txt" "$out/$name.php.txt" "$out/$name.phpjit.txt" | tee "$out/$name.table.md"
+python3 tools/vmbench_table.py "$dir/workloads.json" "$out/$name.phego.txt" "$out/$name.php.txt" "$out/$name.phpjit.txt" "$out/$name.floor.txt" | tee "$out/$name.table.md"
