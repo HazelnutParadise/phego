@@ -57,28 +57,37 @@ const (
 	fDec
 	fJump
 	fPoll
-)
-
-// Jumps folded into the fastOp before them.
-const (
-	foldNone uint8 = iota
-	foldForward
-	foldBack
+	fExit // leave the chain for the loop at npc
+	// fJumpPoll is a backward Jump to a Checkpoint: both instructions,
+	// each with its own step and poll. alt is what follows the Checkpoint.
+	fJumpPoll
+	// With an integer constant as the right operand, in k.
+	fAddI
+	fSubI
+	fMulI
+	fModI
+	fLtBrI
+	fLeBrI
+	fEqBrI
+	fNeBrI
 )
 
 type fastOp struct {
-	code uint8
-	n    uint8 // instructions of the sequence, a folded Jump included
-	fold uint8
-	bop  uint8 // the bytecode.BinaryOp, for fCmp and the float path
+	// code is what runFast dispatches on; gen is the operation without
+	// the specialization for a constant operand, which the general path
+	// dispatches on when the specialized check fails.
+	code, gen uint8
+	n         uint8 // instructions of the sequence, a folded Jump included
+	bop       uint8 // the bytecode.BinaryOp, for fCmp and the float path
 	// xc and yc say the operand is a constant of the program, not a slot;
 	// dl that the destination is a local, which may hold anything.
 	xc, yc, dl bool
 	x, y, dst  int32
 	pc         int32 // the first instruction of the sequence
 	at         int32 // the Branch or Jump that may poll
-	next, alt  int32 // the fastOps that follow (alt: the Branch not taken), or -1
+	next, alt  int32 // the fastOps that follow (alt: the Branch not taken)
 	npc, apc   int32 // and their pcs
+	k          int64 // the integer constant of a specialized operation
 }
 
 type fastLoc struct {
@@ -95,7 +104,7 @@ const (
 
 // buildFast decodes f.quick into f.fast and marks the entries. It runs
 // after quicken has formed the sequences and reads nothing else.
-func (f *vmFunction) buildFast() {
+func (f *vmFunction) buildFast(consts []value) {
 	if len(f.quick) == 0 || &f.quick[0] == &f.code[0] {
 		return // nothing was quickened
 	}
@@ -233,38 +242,33 @@ func (f *vmFunction) buildFast() {
 		ops = append(ops, op)
 		at[pc] = int32(len(ops))
 	}
-	work := false
-	for i := range ops {
-		if c := ops[i].code; c != fJump && c != fPoll {
-			work = true
-		}
-	}
-	if !work {
-		return
-	}
 	inCode := func(pc int32) bool { return pc >= 0 && int(pc) < len(f.code) }
 	for i := range ops {
 		op := &ops[i]
-		// A Jump right after a sequence that stores runs with it.
+		// A forward Jump right after a sequence that stores runs with it;
+		// a backward Jump polls and stays an operation of its own.
 		if op.code < fLtBr || op.code == fCmp || op.code == fInc || op.code == fDec {
-			if j := op.npc; inCode(j) && at[j] != 0 && ops[at[j]-1].code == fJump && op.n < math.MaxUint8 {
-				jump := &ops[at[j]-1]
+			if j := op.npc; inCode(j) && at[j] != 0 && ops[at[j]-1].code == fJump && ops[at[j]-1].npc > j && op.n < math.MaxUint8 {
 				op.n++
-				op.at, op.npc = jump.at, jump.npc
-				op.fold = foldForward
-				if op.npc <= op.at {
-					op.fold = foldBack
-				}
+				op.npc = ops[at[j]-1].npc
 			}
 		}
 	}
 	for i := range ops {
 		op := &ops[i]
+		op.gen = op.code
 		if inCode(op.npc) && at[op.npc] != 0 {
 			op.next = at[op.npc] - 1
 		}
 		if op.code >= fLtBr && op.code <= fNiBr && inCode(op.apc) && at[op.apc] != 0 {
 			op.alt = at[op.apc] - 1
+		}
+		if !op.xc && op.yc && int(op.y) < len(consts) && consts[op.y].kind == valueInt {
+			k := consts[op.y].integer
+			spec := map[uint8]uint8{fAdd: fAddI, fSub: fSubI, fMul: fMulI, fMod: fModI, fLtBr: fLtBrI, fLeBr: fLeBrI, fEqBr: fEqBrI, fIdBr: fEqBrI, fNeBr: fNeBrI, fNiBr: fNeBrI}
+			if c, ok := spec[op.code]; ok && (c != fModI || k != 0 && k != -1) {
+				op.code, op.k = c, k
+			}
 		}
 	}
 	quick := append([]vmInstr(nil), f.quick...)
@@ -275,7 +279,7 @@ func (f *vmFunction) buildFast() {
 	entries := 0
 	for i := range ops {
 		op := &ops[i]
-		if op.code == fJump || op.code == fPoll || op.next < 0 && op.alt < 0 {
+		if op.gen == fJump || op.gen == fPoll || op.next < 0 && op.alt < 0 {
 			continue
 		}
 		quick[op.pc] = vmInstr{op: opFast}
@@ -283,6 +287,26 @@ func (f *vmFunction) buildFast() {
 	}
 	if entries == 0 {
 		return
+	}
+	for i := range ops {
+		op := &ops[i]
+		if op.gen == fJump && op.npc <= op.at && op.next >= 0 && ops[op.next].gen == fPoll {
+			op.code, op.alt, op.apc = fJumpPoll, ops[op.next].next, ops[op.next].npc
+		}
+	}
+	// Every successor outside the chain becomes an fExit, so that an
+	// operation always has a next one.
+	exit := func(pc int32) int32 {
+		ops = append(ops, fastOp{code: fExit, gen: fExit, pc: pc, npc: pc})
+		return int32(len(ops) - 1)
+	}
+	for i, n := 0, len(ops); i < n; i++ {
+		if ops[i].next < 0 {
+			ops[i].next = exit(ops[i].npc)
+		}
+		if g := ops[i].gen; (g >= fLtBr && g <= fNiBr || ops[i].code == fJumpPoll) && ops[i].alt < 0 {
+			ops[i].alt = exit(ops[i].apc)
+		}
 	}
 	f.quickBase = f.quick
 	f.quick, f.fast, f.fastAt = quick, ops, at
@@ -370,8 +394,8 @@ func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 	consts := s.prog.consts
 	wide := s.h.width == 64
 	next := s.next
-	steps := s.steps - 1
-	progress := false
+	start := s.steps - 1
+	steps := start
 	op := &ops[fn.fastAt[pc]-1]
 chain:
 	for {
@@ -379,54 +403,144 @@ chain:
 			break
 		}
 		var r int64
+		var d *value
 		switch op.code {
+		case fExit:
+			s.steps = steps
+			return int(op.npc), fastGo
 		case fJump:
 			steps++
-			progress = true
 			if op.npc <= op.at {
 				f.pc, s.steps = int(op.at), steps
 				if s.poll() {
 					return 0, fastStop
 				}
 			}
-			if op.next < 0 {
-				s.steps = steps
-				return int(op.npc), fastGo
-			}
 			op = &ops[op.next]
 			continue
-		case fPoll:
+		case fJumpPoll:
 			steps++
-			progress = true
 			f.pc, s.steps = int(op.at), steps
 			if s.poll() {
 				return 0, fastStop
 			}
-			if op.next < 0 {
+			if steps+1 >= next {
+				// The Checkpoint's step check: the loop makes it.
 				return int(op.npc), fastGo
+			}
+			steps++
+			f.pc, s.steps = int(op.npc), steps
+			if s.poll() {
+				return 0, fastStop
+			}
+			op = &ops[op.alt]
+			continue
+		case fPoll:
+			steps++
+			f.pc, s.steps = int(op.at), steps
+			if s.poll() {
+				return 0, fastStop
 			}
 			op = &ops[op.next]
 			continue
-		case fInc, fDec:
-			d := &win[op.dst]
-			if d.kind != valueInt {
+		case fInc:
+			d = &win[op.dst]
+			r = d.integer + 1
+			if d.kind != valueInt || r < d.integer || !wide && r > math.MaxInt32 {
 				break chain
 			}
-			i := d.integer
-			if op.code == fInc {
-				r = i + 1
-				if r < i || !wide && r > math.MaxInt32 {
-					break chain
-				}
-			} else {
-				r = i - 1
-				if r > i || !wide && r < math.MinInt32 {
-					break chain
-				}
+			d.integer = r
+			steps += int64(op.n)
+			op = &ops[op.next]
+			continue
+		case fDec:
+			d = &win[op.dst]
+			r = d.integer - 1
+			if d.kind != valueInt || r > d.integer || !wide && r < math.MinInt32 {
+				break chain
 			}
 			d.integer = r
-			goto stored
+			steps += int64(op.n)
+			op = &ops[op.next]
+			continue
+		// The sequences whose right operand is an integer constant: its
+		// kind and value are known, so only the left operand is checked.
+		case fAddI:
+			x := &win[op.x]
+			if x.kind != valueInt {
+				goto general
+			}
+			r = x.integer + op.k
+			if (r > x.integer) != (op.k > 0) {
+				break chain
+			}
+			goto storeInt
+		case fSubI:
+			x := &win[op.x]
+			if x.kind != valueInt {
+				goto general
+			}
+			r = x.integer - op.k
+			if (r < x.integer) != (op.k > 0) {
+				break chain
+			}
+			goto storeInt
+		case fMulI:
+			x := &win[op.x]
+			if x.kind != valueInt {
+				goto general
+			}
+			var exact bool
+			if r, exact = mulExact64(x.integer, op.k); !exact {
+				break chain
+			}
+			goto storeInt
+		case fModI:
+			// buildFast leaves a divisor of 0 or -1 to the general path.
+			x := &win[op.x]
+			if x.kind != valueInt {
+				goto general
+			}
+			r = x.integer % op.k
+			goto storeInt
+		case fLtBrI:
+			x := &win[op.x]
+			if x.kind != valueInt {
+				goto general
+			}
+			if x.integer < op.k {
+				goto taken
+			}
+			goto untaken
+		case fLeBrI:
+			x := &win[op.x]
+			if x.kind != valueInt {
+				goto general
+			}
+			if x.integer <= op.k {
+				goto taken
+			}
+			goto untaken
+		case fEqBrI:
+			x := &win[op.x]
+			if x.kind != valueInt {
+				goto general
+			}
+			if x.integer == op.k {
+				goto taken
+			}
+			goto untaken
+		case fNeBrI:
+			x := &win[op.x]
+			if x.kind != valueInt {
+				goto general
+			}
+			if x.integer != op.k {
+				goto taken
+			}
+			goto untaken
 		}
+	general:
 		{
 			var x, y *value
 			if op.xc {
@@ -445,8 +559,8 @@ chain:
 					break chain
 				}
 				if kind == valueBool {
-					if op.code == fCmp {
-						d := &win[op.dst]
+					if op.gen == fCmp {
+						d = &win[op.dst]
 						if op.dl && d.kind >= valueArray {
 							break chain
 						}
@@ -458,7 +572,7 @@ chain:
 					}
 					goto untaken
 				}
-				d := &win[op.dst]
+				d = &win[op.dst]
 				if d.kind == valueFloat {
 					d.floating = fr
 				} else {
@@ -470,7 +584,7 @@ chain:
 				goto stored
 			}
 			i, j := x.integer, y.integer
-			switch op.code {
+			switch op.gen {
 			case fAdd:
 				r = i + j
 				if (r > i) != (j > 0) {
@@ -529,7 +643,7 @@ chain:
 				default:
 					cond = i != j
 				}
-				d := &win[op.dst]
+				d = &win[op.dst]
 				if op.dl && d.kind >= valueArray {
 					break chain
 				}
@@ -538,65 +652,45 @@ chain:
 			default:
 				break chain
 			}
-			if !wide && (r < math.MinInt32 || r > math.MaxInt32) {
+		}
+	storeInt:
+		if !wide && (r < math.MinInt32 || r > math.MaxInt32) {
+			break chain
+		}
+		d = &win[op.dst]
+		if d.kind == valueInt {
+			d.integer = r
+		} else {
+			if op.dl && d.kind >= valueArray {
 				break chain
 			}
-			d := &win[op.dst]
-			if d.kind == valueInt {
-				d.integer = r
-			} else {
-				if op.dl && d.kind >= valueArray {
-					break chain
-				}
-				*d = value{kind: valueInt, integer: r}
-			}
+			*d = value{kind: valueInt, integer: r}
 		}
 	stored:
 		steps += int64(op.n)
-		progress = true
-		if op.fold == foldBack {
-			f.pc, s.steps = int(op.at), steps
-			if s.poll() {
-				return 0, fastStop
-			}
-		}
-		if op.next < 0 {
-			s.steps = steps
-			return int(op.npc), fastGo
-		}
 		op = &ops[op.next]
 		continue
 	taken:
 		steps += int64(op.n)
-		progress = true
 		if op.npc <= op.at {
 			f.pc, s.steps = int(op.at), steps
 			if s.poll() {
 				return 0, fastStop
 			}
 		}
-		if op.next < 0 {
-			s.steps = steps
-			return int(op.npc), fastGo
-		}
 		op = &ops[op.next]
 		continue
 	untaken:
 		steps += int64(op.n)
-		progress = true
 		if op.apc <= op.at {
 			f.pc, s.steps = int(op.at), steps
 			if s.poll() {
 				return 0, fastStop
 			}
 		}
-		if op.alt < 0 {
-			s.steps = steps
-			return int(op.apc), fastGo
-		}
 		op = &ops[op.alt]
 	}
-	if !progress {
+	if steps == start {
 		return pc, fastNone
 	}
 	s.steps = steps

@@ -422,7 +422,7 @@ func NewProgram(p *bytecode.Program) (*Program, error) {
 			}
 		}
 		f.quicken()
-		f.buildFast()
+		f.buildFast(pool)
 		prog.funcs[i] = f
 		if i == prog.entry {
 			prog.mainLocal = make(map[string]int, len(f.localNames))
