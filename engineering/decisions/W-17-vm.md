@@ -983,7 +983,7 @@ main `6fb439b` 對 `6d97199`（run 46399811121）每個元素的時間與對 `ph
 - 前三次量測裡 amd64 每次變慢的工作量都不同（array_foreach、closure、method），三次是三種 CPU。到 `6d97199` 這些工作量在兩種 runner 上都比 main 快，沒有再出現。原因沒有查，推測是程式碼位置，沒有看機器碼確認。
 - 快速路徑第一版讓 recursion 慢 14.2% 與 4.3%：`fib` 沒有迴圈，每個合併指令每次呼叫只跑一次，進入快速路徑的檢查比省下的貴。改成只在迴圈裡面進入（`6d97199`）之後，recursion 比 main 快 6.6% 與 4.3%。
 - 同一次量測裡，手寫 bytecode 的 `VMDispatch` 在 arm64 慢 3%～10%。到 `6d97199` benchstat 不再判定它們有差異。
-- **還沒解決**：generator 在 arm64 慢 1.5%，舊的 `VMGenerators/foreach` 與 `yieldfrom` 慢 1.4%，amd64 則快 4.9%。generator 函式的迴圈每圈只有三個 `fastOp` 就遇到 `yield` 離開，進入的檢查和省下的差不多。審查後入口檢查變輕（`f932135`），要等那一版的量測確認。
+- **還沒解決**：generator 與幾個舊 benchmark 在其中一種 amd64 CPU 上變慢。審查修正後的 `f932135` 對 main（run 46403404174，amd64 是 Xeon 6975P）：generator +4.1%，`VMGenerators` 的三個 +1.4%～+4.0%，concat +2.0%，`ExecutionCall` +1.7%，recursion +1.1%，`VMDispatch` 與 `VMFrames` 有四個 +1.1%～+2.9%；arm64 上 generator +0.5%，其餘都變快或沒有差異。前一次 `6d97199` 對 main 的 amd64 是 EPYC 9V74，generator 是 −4.9%，上面這些都沒有變慢。快速路徑第一版在同一種 Xeon 上也量到 generator +4.5%。在本機（Apple M3）用同一個執行檔比較 generator 工作量有無快速路徑，有快速路徑的快約 5%，所以還不能說是快速路徑造成的。這顆 Xeon 也是第一次量到 array_foreach +12.2% 的那一種。原因沒有查到，要在這種 CPU 上看機器碼或逐項還原才能分開。
 
 
 

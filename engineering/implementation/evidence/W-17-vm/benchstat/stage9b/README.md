@@ -12,6 +12,7 @@ uploaded, unchanged; `*.system.txt` names the runner's CPU and the commit.
 | `3-all-6fb439b-6c9e906` | main 6fb439b against 6c9e906, and Phego against PHP at 6c9e906 | 46390161912 |
 | `4-chain-6c9e906-5d760fa` | before and after the fast chain, and Phego against PHP at 5d760fa | 46396286150 |
 | `5-all-6fb439b-6d97199` | main 6fb439b against 6d97199 (chain entered in loops only, call and array changes), and Phego against PHP at 6d97199 | 46399811121 |
+| `6-all-6fb439b-f932135` | main 6fb439b against f932135 (after the second review's changes), and Phego against PHP at f932135 | 46403404174 |
 
 `workloads-vs-php-<arch>.table.md` is the table to read. Its target column
 is 0.2 times PHP's time per element. "Go native" and "ideal interpreter"
