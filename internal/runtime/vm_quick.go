@@ -46,6 +46,9 @@ const (
 	// Call itself stays an instruction of its own, which the loop runs
 	// next without a new dispatch round.
 	opQuickArgs bytecode.Opcode = 0xff05
+	// opQuickElemGet is [Load] [Load] ArrayGet: an element of an array
+	// variable read by an integer variable, $a[$i].
+	opQuickElemGet bytecode.Opcode = 0xff06
 )
 
 // Operand and destination modes of opQuickBinary, packed in vmInstr.nkill:
@@ -144,6 +147,22 @@ func (f *vmFunction) quicken() {
 			if ok && (quick == nil || quick[start].op == f.code[start].op) {
 				put(start, vmInstr{op: opQuickArgs, a: uint32(k)})
 			}
+		case bytecode.OpArrayGet:
+			// [Load container] [Load key] ArrayGet, a plain read that
+			// kills both registers.
+			if pc < 2 || in.aux != 0 || in.a >= quickMaxIndex || in.b == in.c || in.a == in.b || in.a == in.c || !killed(in, in.b) || !killed(in, in.c) {
+				continue
+			}
+			lc, lk := &f.code[pc-2], &f.code[pc-1]
+			if lc.op != bytecode.OpLoad || lk.op != bytecode.OpLoad || lc.a != in.b || lk.a != in.c ||
+				lc.nkill != 0 || lk.nkill != 0 || lc.aux != 0 || lk.aux != 0 ||
+				lc.a >= quickMaxIndex || lk.a >= quickMaxIndex || lc.b >= quickMaxIndex || lk.b >= quickMaxIndex {
+				continue
+			}
+			if quick != nil && (quick[pc-2].op != lc.op || quick[pc-1].op != lk.op) {
+				continue
+			}
+			put(pc-2, vmInstr{op: opQuickElemGet, a: in.a, b: lc.b | lc.a<<16, c: lk.b | lk.a<<16})
 		case bytecode.OpIncDec:
 			if in.nkill == 1 && f.kills[in.kill] == in.a && in.a < quickMaxIndex && in.b < quickMaxIndex {
 				q := *in
@@ -497,4 +516,41 @@ func (s *vmState) quickArgs(f *vmFrame, q *vmInstr, pc int) int {
 	}
 	s.steps += int64(2 * k)
 	return 2 * k
+}
+
+// quickElemGet reads the element of an array variable that an integer
+// variable names into register q.a. It reports false, having changed
+// nothing, unless the read takes its plain path with nothing to release:
+// an array of this run that is not behind a reference, an integer key that
+// exists, and a scalar element.
+func (s *vmState) quickElemGet(f *vmFrame, q *vmInstr) bool {
+	if s.steps+2 >= s.next {
+		return false
+	}
+	regs := f.regs
+	lc, lk := f.locs[q.b&0xffff], f.locs[q.c&0xffff]
+	if lc <= 0 || int(lc) > len(f.locals) || lk <= 0 || int(lk) > len(f.locals) ||
+		regs[q.b>>16].kind >= valueArray || regs[q.c>>16].kind >= valueArray || regs[q.a].kind >= valueArray {
+		return false
+	}
+	c, k := &f.locals[lc-1], &f.locals[lk-1]
+	h := s.h
+	if c.kind != valueArray || k.kind != valueInt || c.array == nil || c.array.owner != h || h.closed {
+		return false
+	}
+	arr := c.array
+	b, ok := arr.lookup(intKey(k.integer))
+	if !ok || b.val.kind >= valueArray {
+		return false
+	}
+	// The Load takes an owner of the array and the ArrayGet's kill list
+	// drops it again, which leaves the count as it was and buffers the
+	// array as a possible cycle root (heap.release).
+	if arr != h.rootedArray {
+		h.possibleRoot(arr)
+		h.rootedArray = arr
+	}
+	regs[q.a] = b.val
+	s.steps += 2
+	return true
 }

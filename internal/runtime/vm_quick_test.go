@@ -87,6 +87,14 @@ echo dflt($i), dflt($i, $i), typed($i, $i), "\n"; byref($i, $f); d($i); echo man
 $o = new D(1); echo hold($o, $six), "\n"; $o = null; echo "after\n"; $p = new D(2); echo drop($p, $six), "\n"; $p = null; echo "after2\n";
 try { echo two($six), "\n"; } catch (ArgumentCountError $e) { echo $e->getMessage(), "\n"; } try { echo typed($s, $six), "\n"; } catch (TypeError $e) { echo $e->getMessage(), "\n"; } }
 run();`},
+	{"elemget", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
+class D { public $self; function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }
+function cyc($n) { $o = new D($n); $o->self = $o; return $o; }
+function run() { $a = [10, 20.5, "s", null, true, [1, 2], 7 => 70, -3 => "neg", "k" => "v"]; $i = 0; $x = $a[$i]; d($x); $i = 1; $x = $a[$i]; d($x); $i = 2; $x = $a[$i]; d($x); $i = 3; $x = $a[$i]; d($x); $i = 4; $x = $a[$i]; d($x); $i = 5; $x = $a[$i]; echo $x[1], "\n"; $i = 7; $x = $a[$i]; d($x); $i = -3; $x = $a[$i]; d($x); $i = 6; $x = $a[$i]; d($x); $k = "k"; $x = $a[$k]; d($x); $f = 1.9; $x = $a[$f]; d($x);
+$r = &$a[0]; $i = 0; $x = $a[$i]; d($x); $r = 11; $x = $a[$i]; d($x); $b = &$a; $x = $b[$i]; d($x); $n = null; $x = $n[$i]; d($x); $str = "abc"; $i = 1; $x = $str[$i]; d($x); $x = $u[$i]; d($x); $x = $a[$w]; d($x);
+$s = 0; $p = [3, 1, 2, 0]; for ($j = 0; $j < 4; $j++) { $t = $p[$j]; $s = $s * 10 + $p[$t]; } d($s);
+$objs = [cyc(1), cyc(2)]; $one = [cyc(3)]; $z = 0; $q = $one[$z]; $h = [5, 6]; $g = [$h, $objs]; $v = $h[$z]; d($v); $v = $g[$z]; $z = 1; $v = $h[$z]; d($v); $w2 = $objs[$z]; echo $w2->n, "\n"; $objs = null; $one = null; $q = null; $w2 = null; echo "end\n"; }
+run(); echo "after\n";`},
 	{"undefined", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $s = $u + 1; d($s); $t = 2 * $w; d($t); if ($q < 3) { echo "lt\n"; } $z++; d($z); $y--; d($y); } run();`},
 	{"references", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $i = 0; $r = &$i; for ($k = 0; $k < 5; $k++) { $i = $i + 2; $r = $r * 2; $r++; } d($i); d($r); $a = [1, 2]; $e = &$a[0]; $e = $e + 5; $e++; d($a); } run();`},
 	{"destructors", `<?php class D { function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }

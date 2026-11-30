@@ -64,6 +64,13 @@ func (s *vmState) loop() {
 			}
 			in = &f.code[pc]
 			goto again
+		case opQuickElemGet:
+			if !s.quickElemGet(f, in) {
+				in = &f.code[pc]
+				goto again
+			}
+			pc += 3
+			continue
 		case opQuickBinary:
 			npc, ok, stop := s.quickBinary(f, in, pc)
 			if stop {
