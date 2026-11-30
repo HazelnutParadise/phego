@@ -303,7 +303,7 @@ func (s *vmState) createGenerator(f *vmFrame, pc int) error {
 		vals := make([]value, len(f.regs)+len(f.locals))
 		copy(vals, f.regs)
 		copy(vals[len(f.regs):], f.locals)
-		gf.regs, gf.locals = vals[:len(f.regs):len(f.regs)], vals[len(f.regs):]
+		gf.regs, gf.locals = vals[:len(f.regs)], vals[len(f.regs):]
 	}
 	gf.locs = append([]int32(nil), f.locs...)
 	gf.elems = make([]*value, len(f.elems))

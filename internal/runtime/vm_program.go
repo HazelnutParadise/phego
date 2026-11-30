@@ -76,7 +76,17 @@ type vmFunction struct {
 	code   []vmInstr
 	// quick is what the instruction loop dispatches from: code, with the
 	// first instruction of each quickened sequence replaced (vm_quick.go).
-	quick      []vmInstr
+	quick []vmInstr
+	// fast, fastAt and fastLocs are the fast chain (vm_fast.go): its
+	// operations, the index plus one of the operation that starts at each
+	// pc, and the location registers it relies on.
+	// quickBase is quick as quicken made it, which the loop falls back
+	// to where the chain cannot run.
+	quickBase  []vmInstr
+	fast       []fastOp
+	fastAt     []int32
+	fastLocs   []fastLoc
+	fastRegs   []uint32
 	lines      []int32
 	files      []string // per instruction; "" for a synthetic position
 	kills      []uint32
@@ -413,6 +423,7 @@ func NewProgram(p *bytecode.Program) (*Program, error) {
 			}
 		}
 		f.quicken()
+		f.buildFast(pool)
 		prog.funcs[i] = f
 		if i == prog.entry {
 			prog.mainLocal = make(map[string]int, len(f.localNames))

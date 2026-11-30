@@ -70,6 +70,118 @@ func (s *vmState) arrayGet(regs []value, in *vmInstr) error {
 	return s.setReg(regs, in.a, nullValue())
 }
 
+// arrayOverwrite is arraySet for the write that needs no ownership work: a
+// scalar (scalarOperand) stored by an integer or string key, over a scalar element or
+// under a key the array does not have, in an array of this run that only
+// the variable owns and that is not behind a reference. It reports false,
+// having done nothing, for every other write.
+//
+// The general path makes these checks for such a write, in this order, and
+// none of them can fail or have an effect here: the container is an array
+// (writable), the run is not stopped, runtimeCheck, the values are this
+// run's (claimValues: an array whose owner is this heap, and scalars), the
+// array has an owner (ownArrayLocation) and only one (separate, so no
+// copy), the key converts to itself (arrayKey), the element is found or
+// inserted as null (heap.element), and assignPHP stores a scalar over a
+// scalar, which retains and releases nothing. arrayOverwrite keeps the stop check and runtimeCheck,
+// which can end the run, and makes them once: the general path repeats
+// runtimeCheck in separate and assignPHP with no PHP code between.
+func (s *vmState) arrayOverwrite(f *vmFrame, in *vmInstr, a *phpArray) (done bool, err error) {
+	if a == nil || a.owner != s.h || a.refcount != 1 {
+		return false, nil
+	}
+	var k *value
+	if bytecode.ArrayWriteFlags(in.aux)&bytecode.KeyLocation != 0 {
+		l := f.locs[in.b]
+		if l <= 0 || int(l) > len(f.locals) {
+			return false, nil
+		}
+		k = &f.locals[l-1]
+	} else {
+		k = &f.regs[in.b]
+	}
+	v, ok := s.scalarOperand(f, in.c, bytecode.ArrayWriteFlags(in.aux)&bytecode.ValueLocation != 0)
+	key, plain := s.h.plainKey(k)
+	if !ok || !plain {
+		return false, nil
+	}
+	b, ok := a.lookup(key)
+	if ok && b.val.kind >= valueArray {
+		return false, nil
+	}
+	if s.stopped() {
+		return true, nil
+	}
+	if err := s.h.runtimeCheck(); err != nil {
+		return true, err
+	}
+	if !ok {
+		// heap.element inserts null under a missing key, then the value
+		// is assigned over it.
+		b = a.insert(key, nullValue(), s.h.width)
+	}
+	b.val = v
+	return true, s.arraySetResult(f, in, v)
+}
+
+// arrayPush is arrayAppend for a scalar (scalarOperand) appended to an
+// array of this run that only the variable owns and that is not behind a
+// reference; it reports false, having done nothing, otherwise. The checks
+// are those of arrayOverwrite; a full next index is the general path's
+// error.
+func (s *vmState) arrayPush(f *vmFrame, in *vmInstr, a *phpArray) (done bool, err error) {
+	v, ok := s.scalarOperand(f, in.b, bytecode.ArrayWriteFlags(in.aux)&bytecode.ValueLocation != 0)
+	if !ok || a == nil || a.owner != s.h || a.refcount != 1 {
+		return false, nil
+	}
+	if s.stopped() {
+		return true, nil
+	}
+	if err := s.h.runtimeCheck(); err != nil {
+		return true, err
+	}
+	k, err := a.appendKey()
+	if err != nil {
+		return true, nextElementError(err)
+	}
+	a.insert(k, nullValue(), s.h.width).val = v
+	return true, nil
+}
+
+// plainKey is the key an integer or a string converts to (a string of
+// digits is an integer key), which raises nothing. It reports false for any
+// other kind, whose conversion the general path makes.
+func (h *heap) plainKey(k *value) (arrayKey, bool) {
+	switch k.kind {
+	case valueInt:
+		return intKey(k.integer), true
+	case valueString:
+		key, err := normalizeKey(*k, h.width)
+		return key, err == nil
+	}
+	return arrayKey{}, false
+}
+
+// scalarOperand is the value operand of an element write when storing it
+// needs no ownership work and reading it raises nothing: a register that
+// holds a scalar (an empty one reads as null), or a variable that is
+// defined, not a reference and holds a scalar.
+func (s *vmState) scalarOperand(f *vmFrame, r uint32, location bool) (value, bool) {
+	if !location {
+		v := f.regs[r]
+		if v.kind == valueUndefined {
+			return nullValue(), true
+		}
+		return v, v.kind < valueArray
+	}
+	l := f.locs[r]
+	if l <= 0 || int(l) > len(f.locals) {
+		return value{}, false
+	}
+	v := f.locals[l-1]
+	return v, v.kind != valueUndefined && v.kind < valueArray
+}
+
 // writable prepares the container of an element write: undefined and null
 // become an empty array silently, false with PHP 8.1's deprecation; true,
 // numbers and strings fail as zend_fetch_dimension_address_W does. The array
@@ -145,6 +257,11 @@ func (s *vmState) arraySet(f *vmFrame, in *vmInstr) error {
 	if err != nil {
 		return err
 	}
+	if slot.kind == valueArray {
+		if done, err := s.arrayOverwrite(f, in, slot.array); done {
+			return err
+		}
+	}
 	if slot.deref().kind == valueString {
 		return s.stringOffsetSet(f, in, slot)
 	}
@@ -211,6 +328,11 @@ func (s *vmState) arrayAppend(f *vmFrame, in *vmInstr) error {
 	slot, err := s.slot(f, in.a)
 	if err != nil {
 		return err
+	}
+	if slot.kind == valueArray {
+		if done, err := s.arrayPush(f, in, slot.array); done {
+			return err
+		}
 	}
 	if err := s.writable(slot, true); err != nil || s.stopped() {
 		return err

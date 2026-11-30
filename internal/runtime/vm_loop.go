@@ -22,6 +22,9 @@ func (s *vmState) loop() {
 	// value of the Return that jumps to ret.
 	var rerr error
 	var rv value
+	// plainNext says the chain left for the instruction about to be
+	// dispatched because one of its operand checks failed.
+	plainNext := false
 	for {
 		f.pc = pc
 		s.steps++
@@ -36,6 +39,52 @@ func (s *vmState) loop() {
 		in := &code[pc]
 	again:
 		switch in.op {
+		case opFast:
+			if plainNext {
+				// runFast left the chain here on an operand check.
+				plainNext = false
+				in = &f.code[pc]
+				goto again
+			}
+			npc, how := s.runFast(f, pc)
+			switch how {
+			case fastStop:
+				return
+			case fastNone:
+				in = &f.fn.quickBase[pc]
+				goto again
+			case fastPlain:
+				in = &f.code[pc]
+				goto again
+			case fastGuard:
+				plainNext = true
+			}
+			pc = npc
+			continue
+		case opQuickPrologue:
+			if !s.quickPrologue(f, in) {
+				in = &f.code[pc]
+				goto again
+			}
+			pc += int(in.a + in.b)
+			continue
+		case opQuickArgs:
+			if n := s.quickArgs(f, in, pc); n != 0 {
+				// The Call, whose step is charged.
+				pc += n
+				f.pc = pc
+				in = &code[pc]
+				goto again
+			}
+			in = &f.code[pc]
+			goto again
+		case opQuickElemGet:
+			if !s.quickElemGet(f, in) {
+				in = &f.code[pc]
+				goto again
+			}
+			pc += 3
+			continue
 		case opQuickBinary:
 			npc, ok, stop := s.quickBinary(f, in, pc)
 			if stop {

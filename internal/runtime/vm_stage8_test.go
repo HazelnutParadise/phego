@@ -22,11 +22,18 @@ import (
 // phpProgram compiles src (PHP 8.5.12, 64-bit) into a runtime Program.
 func phpProgram(t testing.TB, src string) *Program {
 	t.Helper()
-	prof, err := profile.Resolve("8.5.12", 64, false)
+	return phpProgramWidth(t, src, 64)
+}
+
+// phpProgramWidth is phpProgram for the PHP 8.5.12 profile of the integer
+// width.
+func phpProgramWidth(t testing.TB, src string, width int) *Program {
+	t.Helper()
+	prof, err := profile.Resolve("8.5.12", width, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tree, err := frontend.Parse([]byte(src), frontend.LexOptions{IntWidth: 64, MaxBytes: len(src) + 1})
+	tree, err := frontend.Parse([]byte(src), frontend.LexOptions{IntWidth: width, MaxBytes: len(src) + 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +45,7 @@ func phpProgram(t testing.TB, src string) *Program {
 	if err != nil {
 		t.Fatal(err)
 	}
-	image.Identity = vmIdentity(64)
+	image.Identity = vmIdentity(width)
 	bp, err := bytecode.Build(context.Background(), image, bytecode.Options{Limits: bytecode.DefaultLimits()})
 	if err != nil {
 		t.Fatal(err)

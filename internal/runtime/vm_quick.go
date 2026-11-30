@@ -31,11 +31,24 @@ import (
 // Without liveness there are no kill lists and nothing is quickened.
 const (
 	// opQuickBinary is [Load|Const] [Load|Const] Binary [Store|Branch] with
-	// integer operands.
+	// integer operands, or with a float and a float or integer operand
+	// for the arithmetic and comparisons that stay in doubles.
 	opQuickBinary bytecode.Opcode = 0xff01
 	// opQuickIncDec is IncDec on an integer variable whose result register
 	// dies at once ($i++ as a statement).
 	opQuickIncDec bytecode.Opcode = 0xff02
+	// opQuickPrologue is the start of a function: its Local instructions
+	// and the Stores that receive untyped parameters without a default.
+	// a is the number of Locals and b the number of Stores.
+	opQuickPrologue bytecode.Opcode = 0xff04
+	// opQuickArgs is [Load]... [Push]... before a Call: the variables are
+	// sent as the arguments, in order. a is the number of arguments; the
+	// Call itself stays an instruction of its own, which the loop runs
+	// next without a new dispatch round.
+	opQuickArgs bytecode.Opcode = 0xff05
+	// opQuickElemGet is [Load] [Load] ArrayGet: an element of an array
+	// variable read by an integer or string variable, $a[$i].
+	opQuickElemGet bytecode.Opcode = 0xff06
 )
 
 // Operand and destination modes of opQuickBinary, packed in vmInstr.nkill:
@@ -92,9 +105,64 @@ func (f *vmFunction) quicken() {
 		}
 		return 0, 0, false
 	}
+	// The prologue: Locals, then the parameter Stores.
+	{
+		k := 0
+		for k < len(f.code) && f.code[k].op == bytecode.OpLocal && f.code[k].nkill == 0 {
+			k++
+		}
+		m := 0
+		for k+m < len(f.code) {
+			in := &f.code[k+m]
+			if in.op != bytecode.OpStore || in.c != 0 || in.nkill > 1 || in.nkill == 1 && f.kills[in.kill] != in.b {
+				break
+			}
+			m++
+		}
+		if m > 0 && k+m >= 2 && k < quickMaxIndex && m < quickMaxIndex {
+			put(0, vmInstr{op: opQuickPrologue, a: uint32(k), b: uint32(m)})
+		}
+	}
 	for pc := range f.code {
 		in := &f.code[pc]
 		switch in.op {
+		case bytecode.OpCall:
+			// [Load]... [Push]... Call, each Push sending the register
+			// the Load of the same position wrote and killing it.
+			k := int(in.c)
+			start := pc - 2*k
+			if in.aux != 0 || k == 0 || start <= 0 || k >= quickMaxIndex {
+				continue
+			}
+			ok := true
+			for i := 0; i < k && ok; i++ {
+				load, push := &f.code[start+i], &f.code[start+k+i]
+				ok = load.op == bytecode.OpLoad && load.nkill == 0 && load.aux == 0 &&
+					push.op == bytecode.OpPush && push.aux == 0 && push.b == 0 && push.a == load.a &&
+					push.nkill == 1 && f.kills[push.kill] == load.a
+				for j := 0; j < i && ok; j++ {
+					ok = f.code[start+j].a != load.a
+				}
+			}
+			if ok && (quick == nil || quick[start].op == f.code[start].op) {
+				put(start, vmInstr{op: opQuickArgs, a: uint32(k)})
+			}
+		case bytecode.OpArrayGet:
+			// [Load container] [Load key] ArrayGet, a plain read that
+			// kills both registers.
+			if pc < 2 || in.aux != 0 || in.a >= quickMaxIndex || in.b == in.c || in.a == in.b || in.a == in.c || !killed(in, in.b) || !killed(in, in.c) {
+				continue
+			}
+			lc, lk := &f.code[pc-2], &f.code[pc-1]
+			if lc.op != bytecode.OpLoad || lk.op != bytecode.OpLoad || lc.a != in.b || lk.a != in.c ||
+				lc.nkill != 0 || lk.nkill != 0 || lc.aux != 0 || lk.aux != 0 ||
+				lc.a >= quickMaxIndex || lk.a >= quickMaxIndex || lc.b >= quickMaxIndex || lk.b >= quickMaxIndex {
+				continue
+			}
+			if quick != nil && (quick[pc-2].op != lc.op || quick[pc-1].op != lk.op) {
+				continue
+			}
+			put(pc-2, vmInstr{op: opQuickElemGet, a: in.a, b: lc.b | lc.a<<16, c: lk.b | lk.a<<16})
 		case bytecode.OpIncDec:
 			if in.nkill == 1 && f.kills[in.kill] == in.a && in.a < quickMaxIndex && in.b < quickMaxIndex {
 				q := *in
@@ -231,49 +299,94 @@ func (s *vmState) quickBinary(f *vmFrame, q *vmInstr, pc int) (next int, ok, sto
 		}
 		y = &s.prog.consts[q.c&0xffff]
 	}
-	if x.kind != valueInt || y.kind != valueInt {
-		return 0, false, false
-	}
-	i, j := x.integer, y.integer
+	// The result is one of r, fr and cond, as kind says; the other two
+	// stay zero, so one store writes the value whatever its kind.
 	var r int64
-	var cond, isBool bool
-	switch bytecode.BinaryOp(q.aux) {
-	case bytecode.Add:
-		r = i + j
-		if (r > i) != (j > 0) || !s.h.inRange(r) {
+	var fr float64
+	var cond bool
+	kind := valueInt
+	if x.kind == valueInt && y.kind == valueInt {
+		i, j := x.integer, y.integer
+		switch bytecode.BinaryOp(q.aux) {
+		case bytecode.Add:
+			r = i + j
+			if (r > i) != (j > 0) || !s.h.inRange(r) {
+				return 0, false, false
+			}
+		case bytecode.Subtract:
+			r = i - j
+			if (r < i) != (j > 0) || !s.h.inRange(r) {
+				return 0, false, false
+			}
+		case bytecode.Multiply:
+			var exact bool
+			if r, exact = s.h.mulExact(i, j); !exact || !s.h.inRange(r) {
+				return 0, false, false
+			}
+		case bytecode.Modulo:
+			if j == 0 || j == -1 {
+				return 0, false, false
+			}
+			r = i % j
+		case bytecode.BitAnd:
+			r = i & j
+		case bytecode.BitOr:
+			r = i | j
+		case bytecode.BitXor:
+			r = i ^ j
+		case bytecode.Less:
+			cond, kind = i < j, valueBool
+		case bytecode.LessOrEqual:
+			cond, kind = i <= j, valueBool
+		case bytecode.Equal, bytecode.Identical:
+			cond, kind = i == j, valueBool
+		case bytecode.NotEqual, bytecode.NotIdentical:
+			cond, kind = i != j, valueBool
+		default:
 			return 0, false, false
 		}
-	case bytecode.Subtract:
-		r = i - j
-		if (r < i) != (j > 0) || !s.h.inRange(r) {
+	} else {
+		// A float with a float or an integer: PHP converts the integer to
+		// a double and computes in doubles; no result can leave the type.
+		var g, k float64
+		switch {
+		case x.kind == valueFloat:
+			g = x.floating
+		case x.kind == valueInt:
+			g = float64(x.integer)
+		default:
 			return 0, false, false
 		}
-	case bytecode.Multiply:
-		var exact bool
-		if r, exact = s.h.mulExact(i, j); !exact || !s.h.inRange(r) {
+		switch {
+		case y.kind == valueFloat:
+			k = y.floating
+		case y.kind == valueInt:
+			k = float64(y.integer)
+		default:
 			return 0, false, false
 		}
-	case bytecode.Modulo:
-		if j == 0 || j == -1 {
+		switch bytecode.BinaryOp(q.aux) {
+		case bytecode.Add:
+			fr, kind = g+k, valueFloat
+		case bytecode.Subtract:
+			fr, kind = g-k, valueFloat
+		case bytecode.Multiply:
+			fr, kind = g*k, valueFloat
+		case bytecode.Less:
+			cond, kind = g < k, valueBool
+		case bytecode.LessOrEqual:
+			cond, kind = g <= k, valueBool
+		case bytecode.Equal:
+			cond, kind = g == k, valueBool
+		case bytecode.NotEqual:
+			cond, kind = g != k, valueBool
+		case bytecode.Identical:
+			cond, kind = x.kind == y.kind && g == k, valueBool
+		case bytecode.NotIdentical:
+			cond, kind = x.kind != y.kind || g != k, valueBool
+		default:
 			return 0, false, false
 		}
-		r = i % j
-	case bytecode.BitAnd:
-		r = i & j
-	case bytecode.BitOr:
-		r = i | j
-	case bytecode.BitXor:
-		r = i ^ j
-	case bytecode.Less:
-		cond, isBool = i < j, true
-	case bytecode.LessOrEqual:
-		cond, isBool = i <= j, true
-	case bytecode.Equal, bytecode.Identical:
-		cond, isBool = i == j, true
-	case bytecode.NotEqual, bytecode.NotIdentical:
-		cond, isBool = i != j, true
-	default:
-		return 0, false, false
 	}
 	switch modes >> 4 & 3 {
 	case quickReg:
@@ -281,11 +394,7 @@ func (s *vmState) quickBinary(f *vmFrame, q *vmInstr, pc int) (next int, ok, sto
 		if d.kind >= valueArray {
 			return 0, false, false
 		}
-		if isBool {
-			*d = value{kind: valueBool, boolean: cond}
-		} else {
-			*d = value{kind: valueInt, integer: r}
-		}
+		*d = value{kind: kind, boolean: cond, integer: r, floating: fr}
 	case quickLocal:
 		l := f.locs[q.a&0xffff]
 		if l <= 0 || int(l) > len(f.locals) || regs[q.a>>16].kind >= valueArray {
@@ -295,11 +404,7 @@ func (s *vmState) quickBinary(f *vmFrame, q *vmInstr, pc int) (next int, ok, sto
 		if d.kind >= valueArray {
 			return 0, false, false
 		}
-		if isBool {
-			*d = value{kind: valueBool, boolean: cond}
-		} else {
-			*d = value{kind: valueInt, integer: r}
-		}
+		*d = value{kind: kind, boolean: cond, integer: r, floating: fr}
 	default:
 		if regs[q.a>>16].kind >= valueArray {
 			return 0, false, false
@@ -348,5 +453,108 @@ func (s *vmState) quickIncDec(f *vmFrame, q *vmInstr) bool {
 		}
 	}
 	slot.integer = r
+	return true
+}
+
+// quickPrologue runs the Locals and parameter Stores at the start of f's
+// function, q.a and q.b of them. It reports false when a Store would not
+// take its plain path, having set only location registers, which the
+// Locals then set again to the same values.
+func (s *vmState) quickPrologue(f *vmFrame, q *vmInstr) bool {
+	k, m := int(q.a), int(q.b)
+	if s.steps+int64(k+m)-1 >= s.next {
+		return false
+	}
+	code := f.code
+	for i := 0; i < k; i++ {
+		f.locs[code[i].a] = int32(code[i].b) + 1
+	}
+	stores := code[k : k+m]
+	for i := range stores {
+		in := &stores[i]
+		l := f.locs[in.a]
+		if l <= 0 || int(l) > len(f.locals) || f.locals[l-1].kind >= valueArray || f.regs[in.b].kind >= valueArray {
+			return false
+		}
+	}
+	for i := range stores {
+		in := &stores[i]
+		v := f.regs[in.b]
+		if v.kind == valueUndefined {
+			v = nullValue()
+		}
+		f.locals[f.locs[in.a]-1] = v
+	}
+	s.steps += int64(k+m) - 1
+	return true
+}
+
+// quickArgs sends the q.a variables that the Loads at pc read as the
+// arguments of the Call after the Pushes. It returns the number of
+// instructions before the Call, whose step it has charged as well, or 0
+// having changed nothing: a variable that is undefined, a reference or
+// holds an array or object takes the plain path, as does a register with
+// something to release.
+func (s *vmState) quickArgs(f *vmFrame, q *vmInstr, pc int) int {
+	k := int(q.a)
+	if s.steps+int64(2*k) >= s.next {
+		return 0
+	}
+	loads := f.code[pc : pc+k]
+	for i := range loads {
+		in := &loads[i]
+		l := f.locs[in.b]
+		if l <= 0 || int(l) > len(f.locals) || f.regs[in.a].kind >= valueArray {
+			return 0
+		}
+		if kind := f.locals[l-1].kind; kind == valueUndefined || kind >= valueArray {
+			return 0
+		}
+	}
+	for i := range loads {
+		s.args = append(s.args, f.locals[f.locs[loads[i].b]-1])
+	}
+	s.steps += int64(2 * k)
+	return 2 * k
+}
+
+// quickElemGet reads the element of an array variable that an integer
+// variable names into register q.a. It reports false, having changed
+// nothing, unless the read takes its plain path with nothing to release:
+// an array of this run that is not behind a reference, an integer or
+// string key that exists, and a scalar element.
+func (s *vmState) quickElemGet(f *vmFrame, q *vmInstr) bool {
+	if s.steps+2 >= s.next {
+		return false
+	}
+	regs := f.regs
+	lc, lk := f.locs[q.b&0xffff], f.locs[q.c&0xffff]
+	if lc <= 0 || int(lc) > len(f.locals) || lk <= 0 || int(lk) > len(f.locals) ||
+		regs[q.b>>16].kind >= valueArray || regs[q.c>>16].kind >= valueArray || regs[q.a].kind >= valueArray {
+		return false
+	}
+	c, k := &f.locals[lc-1], &f.locals[lk-1]
+	h := s.h
+	if c.kind != valueArray || c.array == nil || c.array.owner != h || h.closed {
+		return false
+	}
+	key, plain := h.plainKey(k)
+	if !plain {
+		return false
+	}
+	arr := c.array
+	b, ok := arr.lookup(key)
+	if !ok || b.val.kind >= valueArray {
+		return false
+	}
+	// The Load takes an owner of the array and the ArrayGet's kill list
+	// drops it again, which leaves the count as it was and buffers the
+	// array as a possible cycle root (heap.release).
+	if arr != h.rootedArray {
+		h.possibleRoot(arr)
+		h.rootedArray = arr
+	}
+	regs[q.a] = b.val
+	s.steps += 2
 	return true
 }

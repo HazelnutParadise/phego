@@ -20,9 +20,11 @@ const vmPollInterval = 1024
 // A location register holds local index + 1 for a variable, -(index + 1)
 // for an element in elems, and zero for "not defined".
 type vmFrame struct {
-	fn     *vmFunction
-	code   []vmInstr
-	pc     int
+	fn   *vmFunction
+	code []vmInstr
+	pc   int
+	// regs keeps the capacity of the whole window, which locals is the
+	// rest of: the fast chain addresses both through it (vm_fast.go).
 	regs   []value
 	locals []value
 	locs   []int32
@@ -209,6 +211,11 @@ type vmState struct {
 	// active: the uncaught throwable reported after unwinding.
 	lastFile string
 	lastLine int
+
+	// mem is the run's pooled scratch (vm_scratch.go). It is the last
+	// field so that the offsets of the fields the loop reads are those
+	// they had before it existed.
+	mem *vmScratch
 }
 
 func newVMState(p *Program, x *execution, cfg RunConfig) *vmState {
@@ -225,6 +232,7 @@ func newVMState(p *Program, x *execution, cfg RunConfig) *vmState {
 	x.heap.sink = s.warn
 	x.heap.vm = s
 	s.floor = 1
+	s.adopt()
 	return s
 }
 
@@ -535,7 +543,7 @@ func (s *vmState) push(fn *vmFunction, argc int, dest uint32) error {
 	} else {
 		win, fr.freshV = s.vals.grow(fn.nvals+fn.locals), true
 	}
-	fr.regs, fr.locals = win[:fn.nvals:fn.nvals], win[fn.nvals:]
+	fr.regs, fr.locals = win[:fn.nvals], win[fn.nvals:]
 	if top := s.locs.top + fn.nlocs; top <= len(s.locs.cur) {
 		fr.locs = s.locs.cur[s.locs.top:top:top]
 		s.locs.top = top
