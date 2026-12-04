@@ -23,6 +23,9 @@ uploaded, unchanged; `*.system.txt` names the runner's CPU and the commit.
 | `14-loopsize-b2bb4e2-d6deaff` | b2bb4e2 against d6deaff alone | 47386422123 |
 | `15-all-cc3626d-60083c5` | main against 60083c5, and Phego against PHP at 60083c5 | 47386405691 |
 | `16-cold-d27ca59-e746cae` | batch three: rare instructions moved out of the loop's switch; slower, reverted | 47395480785 |
+| `17-arrays-d27ca59-aee950c` | main against aee950c (element reads and writes in the chain) | 47399747978 |
+| `18-all-d27ca59-8e070a6` | main against 8e070a6 (keyed reads, Store and foreach in the chain) | 47401502239 |
+| `19-all-d27ca59-1a6f402` | main against 1a6f402 (foreach decline in the loop), and Phego against PHP at 1a6f402 | 47405790736 |
 
 `workloads-vs-php-<arch>.table.md` is the table to read. Its target column
 is 0.2 times PHP's time per element. "Go native" and "ideal interpreter"
