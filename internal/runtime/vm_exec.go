@@ -570,6 +570,8 @@ func (s *vmState) push(fn *vmFunction, argc int, dest uint32) error {
 	for i, a := range args {
 		if a.kind >= valueArray {
 			composite = true
+		} else if a.kind == valueString {
+			args[i].text = "" // not kept reachable by the stack's spare room
 		}
 		if i < fn.params {
 			fr.regs[i] = a // ownership moves from the argument stack
@@ -579,7 +581,7 @@ func (s *vmState) push(fn *vmFunction, argc int, dest uint32) error {
 	}
 	// The slots past the stack's length are never read: they are cleared
 	// only so that they do not keep an array or object reachable for Go's
-	// collector.
+	// collector (a string's pointer is dropped above).
 	if composite {
 		clear(args)
 	}
@@ -848,6 +850,11 @@ func (s *vmState) unwind() {
 	s.constCache = nil
 }
 
+// joinRecentMax bounds the results joinRecent remembers, so that it does not
+// keep large dead strings reachable; a longer string that is extended still
+// stays in its slot once it has one.
+const joinRecentMax = 1 << 20
+
 // joinSlot is a buffer join appends to, and the string it last built
 // there (see join).
 type joinSlot struct {
@@ -931,8 +938,10 @@ func (s *vmState) join(a, b string) value {
 	}
 	if n <= vmCopyChunk {
 		r := a + b
-		s.joinRecent[s.joinNext%len(s.joinRecent)] = r
-		s.joinNext++
+		if n <= joinRecentMax {
+			s.joinRecent[s.joinNext%len(s.joinRecent)] = r
+			s.joinNext++
+		}
 		return stringValue(r)
 	}
 	if s.poll() {
@@ -1224,9 +1233,9 @@ func (s *vmState) ret(v value) error {
 // retSimple is ret for the frame that has nothing to release or hand back
 // but $this and its Closure object while something else still holds them:
 // no generator, pending finally, extra or collected arguments, call it
-// started and did not make, argument it left on the stack, register or
-// variable holding an array, object or reference, and window that opened a
-// new chunk; the caller's destination holds a scalar. For such a frame pop
+// started and did not make, argument it left on the stack, and register or
+// variable holding an array, object or reference; the caller's destination
+// holds a scalar. For such a frame pop
 // releases nothing that can reach a count of zero, so no destructor or
 // other PHP code runs: it clears and gives back the window, then drops one
 // owner of $this and of the Closure in that order (which may buffer them as
@@ -1241,7 +1250,7 @@ func (s *vmState) retSimple(f *vmFrame, v value) (bool, error) {
 		return false, nil
 	}
 	if f.generator != nil || f.resumed || f.via != 0 ||
-		f.extra != nil || f.call != nil || len(f.pend) > 0 || f.freshV || f.freshL || f.freshE ||
+		f.extra != nil || f.call != nil || len(f.pend) > 0 ||
 		len(s.args) > f.argBase || n < 2 {
 		return false, nil
 	}
@@ -1263,9 +1272,13 @@ func (s *vmState) retSimple(f *vmFrame, v value) (bool, error) {
 	}
 	// Every slot holds a scalar: making it undefined is all the clearing
 	// does that anything reads (kind, and boolean, which marks an
-	// explicitly unset variable). The payload left behind is overwritten
-	// by the next write; the run's scratch is zeroed whole at the end.
+	// explicitly unset variable). A string's pointer is dropped too, so
+	// that the window does not keep a dead string reachable; the other
+	// payload fields hold no pointer and are overwritten by the next write.
 	for i := range w {
+		if w[i].kind == valueString {
+			w[i].text = ""
+		}
 		w[i].kind, w[i].boolean = valueUndefined, false
 	}
 	clear(f.locs)
@@ -1275,6 +1288,16 @@ func (s *vmState) retSimple(f *vmFrame, v value) (bool, error) {
 	s.vals.top -= len(w)
 	s.locs.top -= len(f.locs)
 	s.elems.top -= len(f.elems)
+	if f.freshV {
+		s.vals.shrink()
+	}
+	if f.freshL {
+		s.locs.shrink()
+	}
+	if f.freshE {
+		s.elems.shrink()
+	}
+	f.freshV, f.freshL, f.freshE = false, false, false
 	f.ctor = false
 	f.this, f.closure = nil, nil
 	s.frames = s.frames[:n-1]
