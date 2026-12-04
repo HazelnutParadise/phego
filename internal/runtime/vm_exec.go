@@ -201,6 +201,12 @@ type vmState struct {
 	// end is how the run ended, once ended is set.
 	end completion
 
+	// joinSlots and joinRecent let join append in place (see join).
+	joinSlots  [4]joinSlot
+	joinRecent [4]string
+	joinNext   int
+	joinTick   uint64
+
 	// offsetBuf holds the bytes of offsetLast, the string the last string
 	// offset write built, when offsetValid is set, so that a write
 	// extending it appends instead of copying (offsetString).
@@ -842,6 +848,33 @@ func (s *vmState) unwind() {
 	s.constCache = nil
 }
 
+// joinSlot is a buffer join appends to, and the string it last built
+// there (see join).
+type joinSlot struct {
+	buf  strings.Builder
+	last string
+	used uint64
+}
+
+// grow starts the slot's buffer again with a . b and room for as much
+// again; the old buffer, and the strings built in it, are left alone.
+func (sl *joinSlot) grow(a, b string, n int) {
+	sl.buf.Reset()
+	sl.buf.Grow(min(2*n, vmCopyChunk))
+	sl.buf.WriteString(a)
+	sl.buf.WriteString(b)
+}
+
+// recentJoin reports whether str is one of the last results of join.
+func (s *vmState) recentJoin(str string) bool {
+	for i := range s.joinRecent {
+		if len(s.joinRecent[i]) == len(str) && s.joinRecent[i] == str {
+			return true
+		}
+	}
+	return false
+}
+
 // codeKind maps a Binary aux to its operator spelling for the helpers.
 var binaryOps = [...]string{
 	bytecode.Add: "+", bytecode.Subtract: "-", bytecode.Multiply: "*", bytecode.Divide: "/", bytecode.Power: "**",
@@ -856,9 +889,51 @@ const vmCopyChunk = 4 << 20
 // in chunks with a cancellation poll between them, so a run that copies
 // very large strings still ends promptly; when the run was stopped the
 // result is unused.
+//
+// A string that a recent join built and that is extended goes to one of
+// the joinSlots, whose buffer then keeps room behind it: the next a . b
+// whose a is that string appends b there instead of copying a, so a loop
+// of $s .= ... is linear instead of quadratic, as PHP's in-place append
+// is. Each slot follows one growing string; other joins in between leave
+// it alone, and a new candidate (one of joinRecent, the last few results)
+// takes the slot used longest ago. The bytes of a string handed out are
+// never written again (a strings.Builder only appends, and Reset leaves its
+// old buffer alone), so every string stays immutable. Comparing a with a
+// remembered string looks at the lengths and then the data pointers first:
+// the usual case costs nothing, and a different string with the same bytes
+// gives the same result.
 func (s *vmState) join(a, b string) value {
-	if len(a)+len(b) <= vmCopyChunk {
-		return stringValue(a + b)
+	n := len(a) + len(b)
+	if len(b) > 0 && len(a) > 0 && n <= vmCopyChunk {
+		s.joinTick++
+		oldest := 0
+		for i := range s.joinSlots {
+			sl := &s.joinSlots[i]
+			if len(sl.last) == len(a) && sl.last == a {
+				if sl.buf.Len() == len(a) && sl.buf.Cap()-len(a) >= len(b) {
+					sl.buf.WriteString(b)
+				} else {
+					sl.grow(a, b, n)
+				}
+				sl.last, sl.used = sl.buf.String(), s.joinTick
+				return stringValue(sl.last)
+			}
+			if sl.used < s.joinSlots[oldest].used {
+				oldest = i
+			}
+		}
+		if s.recentJoin(a) {
+			sl := &s.joinSlots[oldest]
+			sl.grow(a, b, n)
+			sl.last, sl.used = sl.buf.String(), s.joinTick
+			return stringValue(sl.last)
+		}
+	}
+	if n <= vmCopyChunk {
+		r := a + b
+		s.joinRecent[s.joinNext%len(s.joinRecent)] = r
+		s.joinNext++
+		return stringValue(r)
 	}
 	if s.poll() {
 		return nullValue()

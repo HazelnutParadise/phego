@@ -113,6 +113,10 @@ echo (new D(2))->m(7), "\n"; echo "after2\n"; echo mk(3)->m(1), "\n"; echo "afte
 $k = 3; $f = function ($x) use ($k) { return $x * $k; }; $g = fn ($x) => $x + $k; $s2 = 0; for ($i = 0; $i < 4; $i++) { $s2 = $s2 + $f($i) + $g($i); } echo $s2, "\n"; echo (function ($x) { return $x + 1; })(41), "\n";
 $h = function () { return new D(5); }; $r = $h(); echo $r->n, "\n"; $r = null; $a = arr(6); echo $a[1], "\n"; $o = null; echo "end\n"; }
 run(); echo "after\n";`},
+	{"appends", `<?php function run() { $a = ""; $b = ""; for ($i = 0; $i < 30; $i++) { $a .= "a" . $i; $t = "t" . $i; $b .= $t; if ($i == 10) { $c = $a; } } $c .= "!"; $a .= "?"; echo $a, "\n", $b, "\n", $c, "\n";
+$s = [ "", "", "", "", "", "" ]; for ($i = 0; $i < 12; $i++) { for ($j = 0; $j < 6; $j++) { $s[$j] .= $j; } } echo implode_($s), "\n"; $d = "xy"; for ($i = 0; $i < 4; $i++) { $d .= $d; } echo $d, "\n"; $e = "e"; $f = $e . "1"; $g = $f . "2"; $h = $f . "3"; echo $f, $g, $h, "\n"; $k = ""; for ($i = 0; $i < 5; $i++) { $k = $k . $i; $m = $k; $m .= "-"; echo $m; } echo "\n", $k, "\n"; }
+function implode_($a) { $r = ""; foreach ($a as $v) { $r .= $v . ","; } return $r; }
+run();`},
 	{"undefined", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $s = $u + 1; d($s); $t = 2 * $w; d($t); if ($q < 3) { echo "lt\n"; } $z++; d($z); $y--; d($y); } run();`},
 	{"references", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $i = 0; $r = &$i; for ($k = 0; $k < 5; $k++) { $i = $i + 2; $r = $r * 2; $r++; } d($i); d($r); $a = [1, 2]; $e = &$a[0]; $e = $e + 5; $e++; d($a); } run();`},
 	{"destructors", `<?php class D { function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }
