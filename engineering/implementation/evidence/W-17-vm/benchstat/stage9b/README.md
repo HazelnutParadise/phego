@@ -17,6 +17,11 @@ uploaded, unchanged; `*.system.txt` names the runner's CPU and the commit.
 | `8-all-6fb439b-e4fde08` | main against e4fde08 (the cycle detection follows a constant Branch's other edge) | 46416058547 |
 | `9-default-e4fde08-b862aa9` | the stage 9B opcodes dispatched from the switch's default case: slower, reverted | 46417293933 |
 | `10-all-6fb439b-6b535d3` | main against 6b535d3 (no window field on the frame), and Phego against PHP at 6b535d3 | 46421867974 |
+| `11-ret-cc3626d-2f12728` | batch two: main cc3626d against retSimple alone | 47375798946 |
+| `12-all-cc3626d-b2bb4e2` | main against b2bb4e2 (retSimple, join slots, $this properties) | 47377432217 |
+| `13-all-cc3626d-d6deaff` | main against d6deaff (the loop's own code as before batch two), and Phego against PHP at d6deaff | 47381808543 |
+| `14-loopsize-b2bb4e2-d6deaff` | b2bb4e2 against d6deaff alone | 47386422123 |
+| `15-all-cc3626d-60083c5` | main against 60083c5, and Phego against PHP at 60083c5 | 47386405691 |
 
 `workloads-vs-php-<arch>.table.md` is the table to read. Its target column
 is 0.2 times PHP's time per element. "Go native" and "ideal interpreter"
