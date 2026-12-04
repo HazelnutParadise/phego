@@ -163,6 +163,19 @@ $hold = new D(3); for ($i = 0; $i < 2; $i++) { $hold = $keys[$i]; } echo $hold, 
 $arrv = [1, 2]; for ($i = 0; $i < 2; $i++) { $arrv = $i; } echo $arrv, "\n"; $refd = 1; $rr = &$refd; for ($i = 0; $i < 2; $i++) { $refd = $keys[$i]; } echo $rr, "\n";
 $str = "hello"; for ($i = 0; $i < 3; $i++) { $c = $str[$i % 5]; echo $c; } echo "\n"; $nul = null; for ($i = 0; $i < 2; $i++) { $c = $nul[$i]; } echo "done\n"; }
 run(); echo "end\n";`},
+	{"chainforeach", `<?php class D { public $p = 1; public $q = "x"; function __construct(public $n = 0) {} function __destruct() { echo "~", $this->n, "\n"; } }
+function gen() { for ($i = 0; $i < 3; $i++) { yield "g$i" => $i * 2; } }
+function run() { $a = [3 => "c", "k" => "v", 7 => 1.5, -2 => true, "0" => null]; foreach ($a as $k => $v) { echo $k, ":", $v === null ? "N" : ($v === true ? "T" : $v), " "; } echo "\n";
+$s = 0; foreach ([1, 2, 3, 4] as $v) { $s = $s + $v; if ($v == 2) { continue; } $s = $s * 2; } echo $s, "\n";
+$h = [1, 2, 3, 4, 5]; unset($h[1]); unset($h[3]); $t = 0; foreach ($h as $k => $v) { $t = $t + $k * $v; } echo $t, "\n";
+$m = [1, 2, 3]; foreach ($m as $k => $v) { $m[$k + 3] = $v; if ($k == 1) { $m[0] = 99; } } echo $m[0], $m[3], $m[5], "\n";
+$e = []; foreach ($e as $v) { echo "never"; } $x = 5; $r = [1, 2]; $r[1] = &$x; foreach ($r as $v) { echo $v; } echo "\n";
+$n = [[1, 2], [3]]; foreach ($n as $k => $v) { echo $k, "=", $v[0]; } echo "\n"; $o = [new D(1), new D(2)]; foreach ($o as $v) { echo $v->n; } echo "\n"; $v = null; $o = null; echo "after o\n";
+foreach (gen() as $k => $v) { echo $k, $v; } echo "\n"; foreach (new D(3) as $k => $v) { echo $k, $v; } echo "\n";
+$b = [1, 2, 3, 4]; foreach ($b as $v) { if ($v == 3) { break; } echo $v; } echo "|", $v, "\n"; $c = [1, 2, 3]; foreach ($c as &$w) { $w = $w * 3; } unset($w); foreach ($c as $k => $v) { echo $v; } echo "\n";
+$keep = new D(4); $z = ["a" => 1]; foreach ($z as $keep) { } echo "after keep\n"; $only = ["p" => 1, "q" => 2]; foreach ($only as $k => $unused) { echo $k; } echo "\n";
+$big = []; for ($i = 0; $i < 40; $i++) { $big[$i] = $i; } $u = 0; foreach ($big as $k => $v) { $u = $u + $v * $k; } echo $u, "\n"; }
+run(); echo "end\n";`},
 	{"undefined", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $s = $u + 1; d($s); $t = 2 * $w; d($t); if ($q < 3) { echo "lt\n"; } $z++; d($z); $y--; d($y); } run();`},
 	{"references", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $i = 0; $r = &$i; for ($k = 0; $k < 5; $k++) { $i = $i + 2; $r = $r * 2; $r++; } d($i); d($r); $a = [1, 2]; $e = &$a[0]; $e = $e + 5; $e++; d($a); } run();`},
 	{"destructors", `<?php class D { function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }
@@ -309,6 +322,8 @@ func TestVMQuickenedCancelledMidRun(t *testing.T) {
 		`<?php function run() { $i = 0.0; $s = 0.5; do { $s = $s + $i; echo $i, ","; $i = $i + 0.5; } while ($i < 6); $j = 0; do { echo "j"; $j = $j + 1.0; } while ($j != 6); return $s; } echo run();`,
 		// Array element reads and writes in a loop that runs in the chain.
 		`<?php function run() { $a = [1, 2, 3, 4, 5, 6]; $s = 0; $i = 0; do { $s = $s + $a[$i % 6]; $k = $i % 6; $a[$k] = $s % 100; echo $s, ","; $i = $i + 1; } while ($i < 12); return $s; } echo run();`,
+		// A foreach over an array that runs in the chain.
+		`<?php function run() { $a = []; for ($i = 0; $i < 12; $i++) { $a[$i] = $i * 3; } $s = 0; foreach ($a as $k => $v) { $s = $s + $v + $k; echo $s, ","; } return $s; } echo run();`,
 		// Calls in a loop: the fused prologue and arguments around the
 		// Call's own poll.
 		`<?php function add($a, $b) { echo $a, ","; return $a + $b; } function run() { $i = 0; $s = 0; do { $s = add($s, $i); $i = $i + 1; } while ($i < 12); $j = 0; do { echo "j"; $j++; } while ($j != 6); return $s; } echo run();`,
