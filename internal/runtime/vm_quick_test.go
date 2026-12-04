@@ -151,6 +151,18 @@ $sk = ["10" => "a", "b" => "c"]; $k1 = "10"; $k2 = "b"; for ($i = 0; $i < 2; $i+
 $nest = [[1], 2]; for ($i = 0; $i < 2; $i++) { $nest[$i] = $i; } show($nest); $s2 = "str"; for ($i = 0; $i < 2; $i++) { $s2[$i] = "X"; } echo $s2, "\n";
 $big = [9223372036854775806 => 0]; $bk = 9223372036854775806; for ($i = 0; $i < 2; $i++) { $big[$bk] = $big[$bk] + 1; } show($big); }
 run(); echo "end\n";`},
+	{"chainassoc", `<?php class D { function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }
+function run() { $keys = ["a", "b", "c", "d"]; $m = ["a" => 1, "b" => 2, "c" => 3, "d" => 4]; $s = 0;
+for ($i = 0; $i < 8; $i++) { $k = $keys[$i % 4]; $m[$k] = $m[$k] + $i; $s = $s + $m[$keys[($i + 1) % 4]]; } echo $s, " ", $m["a"], $m["b"], $m["c"], $m["d"], "\n";
+$v = [10, 20, 30]; $t = 0; for ($i = 0; $i < 5; $i++) { $x = $v[$i % 4]; $t = $t + $x; } echo $t, "\n";
+$w = [1.5 => "f", 2 => "two"]; $fk = 1.7; for ($i = 0; $i < 2; $i++) { $y = $w[$fk + $i]; echo $y, "\n"; }
+$z = ["" => "empty", 0 => "zero"]; $nk = null; for ($i = 0; $i < 2; $i++) { $q = $z[$i == 0 ? $nk : $i - 1]; echo $q, "\n"; }
+$nest = [[1, 2], [3, 4]]; for ($i = 0; $i < 2; $i++) { $row = $nest[$i % 2]; echo $row[1], "\n"; }
+$objs = [new D(1), new D(2)]; for ($i = 0; $i < 2; $i++) { $o = $objs[$i % 2]; echo $o->n, "\n"; } $objs = null; echo "after objs\n"; $o = null; echo "after o\n";
+$hold = new D(3); for ($i = 0; $i < 2; $i++) { $hold = $keys[$i]; } echo $hold, "\n";
+$arrv = [1, 2]; for ($i = 0; $i < 2; $i++) { $arrv = $i; } echo $arrv, "\n"; $refd = 1; $rr = &$refd; for ($i = 0; $i < 2; $i++) { $refd = $keys[$i]; } echo $rr, "\n";
+$str = "hello"; for ($i = 0; $i < 3; $i++) { $c = $str[$i % 5]; echo $c; } echo "\n"; $nul = null; for ($i = 0; $i < 2; $i++) { $c = $nul[$i]; } echo "done\n"; }
+run(); echo "end\n";`},
 	{"undefined", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $s = $u + 1; d($s); $t = 2 * $w; d($t); if ($q < 3) { echo "lt\n"; } $z++; d($z); $y--; d($y); } run();`},
 	{"references", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $i = 0; $r = &$i; for ($k = 0; $k < 5; $k++) { $i = $i + 2; $r = $r * 2; $r++; } d($i); d($r); $a = [1, 2]; $e = &$a[0]; $e = $e + 5; $e++; d($a); } run();`},
 	{"destructors", `<?php class D { function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }

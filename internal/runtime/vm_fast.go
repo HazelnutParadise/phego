@@ -73,14 +73,18 @@ const (
 	fLeBrI
 	fEqBrI
 	fNeBrI
-	// fElemGet is opQuickElemGet: x and y are the window slots of the array
-	// and key variables, dst the destination register.
+	// fElemGet is opQuickElemGet, or [Load array] ArrayGet with the key in
+	// a register: x is the window slot of the array variable, y that of the
+	// key (variable or register), dst the destination register.
 	fElemGet
 	// fArraySet is an ArraySet with no result register that writes a
 	// scalar: x is the container variable's slot, y the key's slot
 	// (register or variable), dst the value's slot; dl says the value is a
 	// variable, which must be defined.
 	fArraySet
+	// fStore is a Store of register x into the variable at slot dst that
+	// receives no parameter and kills at most its source register.
+	fStore
 )
 
 type fastOp struct {
@@ -251,6 +255,39 @@ func (f *vmFunction) buildFast(consts []value) {
 				continue
 			}
 			op.code, op.n, op.dst, op.npc = fElemGet, 3, int32(q.a), int32(pc)+3
+		case bytecode.OpStore:
+			if q.c != 0 || int(q.b) >= f.nvals || q.nkill > 1 || q.nkill == 1 && f.kills[q.kill] != q.b {
+				continue
+			}
+			var ok bool
+			if op.dst, ok = local(q.a); !ok {
+				continue
+			}
+			op.code, op.x, op.npc = fStore, int32(q.b), int32(pc)+1
+		case bytecode.OpLoad:
+			// [Load array] ArrayGet whose key is in a register, as in
+			// $keys[$i % 8]: fElemGet with the key read from that register.
+			// The ArrayGet kills the Load's register and may kill the key
+			// register; both hold scalars when it runs.
+			if pc+1 >= len(f.code) || q.aux != 0 || q.nkill != 0 {
+				continue
+			}
+			get := &f.code[pc+1]
+			if f.quick[pc+1].op != bytecode.OpArrayGet || get.aux != 0 || get.b != q.a || get.c == q.a ||
+				get.a == q.a || int(get.c) >= f.nvals {
+				continue
+			}
+			ok := true
+			for _, k := range f.kills[get.kill : get.kill+uint32(get.nkill)] {
+				ok = ok && (k == q.a || k == get.c)
+			}
+			if !ok || !killedBy(f, get, q.a) {
+				continue
+			}
+			if op.x, ok = local(q.b); !ok || !temp(q.a) || !temp(get.a) {
+				continue
+			}
+			op.code, op.n, op.y, op.dst, op.npc = fElemGet, 2, int32(get.c), int32(get.a), int32(pc)+2
 		case bytecode.OpArraySet:
 			flags := bytecode.ArrayWriteFlags(q.aux)
 			if _, result := bytecode.ArraySetResult(q.aux); result {
@@ -506,6 +543,16 @@ func fastCycles(ops []fastOp) []bool {
 	return cyclic
 }
 
+// killedBy reports whether instruction in kills register r.
+func killedBy(f *vmFunction, in *vmInstr, r uint32) bool {
+	for _, k := range f.kills[in.kill : in.kill+uint32(in.nkill)] {
+		if k == r {
+			return true
+		}
+	}
+	return false
+}
+
 // mulExact64 is the product of two 64-bit integers and whether it is exact.
 func mulExact64(a, b int64) (int64, bool) {
 	hi, lo := bits.Mul64(uint64(a), uint64(b))
@@ -659,6 +706,20 @@ chain:
 				h.rootedArray = arr
 			}
 			win[op.dst] = b.val
+			steps += int64(op.n)
+			op = &ops[op.next]
+			continue
+		case fStore:
+			// Store's plain path: a scalar over a scalar, which retains and
+			// releases nothing. Anything else goes through assignPHP.
+			v, d := win[op.x], &win[op.dst]
+			if v.kind >= valueArray || d.kind >= valueArray {
+				break chain
+			}
+			if v.kind == valueUndefined {
+				v = nullValue()
+			}
+			*d = v
 			steps += int64(op.n)
 			op = &ops[op.next]
 			continue
