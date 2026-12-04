@@ -78,6 +78,20 @@ func (s *vmState) loop() {
 			}
 			in = &f.code[pc]
 			goto again
+		case opQuickThisSet:
+			if !s.quickThisSet(f, in) {
+				in = &f.code[pc]
+				goto again
+			}
+			pc += 2
+			continue
+		case opQuickThisGet:
+			if !s.quickThisGet(f, in) {
+				in = &f.code[pc]
+				goto again
+			}
+			pc += 2
+			continue
 		case opQuickElemGet:
 			if !s.quickElemGet(f, in) {
 				in = &f.code[pc]
