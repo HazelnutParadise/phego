@@ -971,7 +971,15 @@ main `cc3626d` 對 `60083c5`（run 47386405691，amd64 是 Xeon 6975P）：
 - **呼叫**：closure 的 `callPending`、`resolveCallable` 路徑，以及引數是運算式（`fib($n - 1)`）時的合併。
 - **型別推論**：快速路徑仍在執行時檢查每個運算元的型別，暫存器也還是 72 bytes 的值。
 - `value` 表示法的原型、`foreach` 走訪的合併、generator 的恢復路徑。
-- **指令迴圈的大小**：每加一個 case 就可能讓不相關的迴圈慢幾個百分點。把很少用的指令移出主迴圈、讓熱的部分固定下來，之後每一項的量測才不會被排列蓋過。
+- **指令迴圈的排列**：每加一個 case 就可能讓不相關的迴圈慢幾個百分點，原因沒有確認。
+
+### 第三批：試過把罕用指令移出迴圈，沒有採用
+
+第二批之後的假設是迴圈太大，機器碼排列容易被新增的 case 推動。`e746cae` 把八個很少執行、程式碼又大的 case（只給 benchmark 候選用的合併比較跳躍、參數預設值、static 初始化、`exit`、`Leave`、`EndFinally`、建立 generator、`new`）搬到 `coldOp`，由迴圈的 `default` 呼叫，迴圈少了約 160 行，行為照搬，整套測試通過。
+
+main `d27ca59` 對 `e746cae`（run 47395480785，amd64 是 Xeon 6975P）：PHP 工作量的幾何平均慢 1.0% 與 0.8%，amd64 上 call +2.7%、method +2.0%、closure +1.5%，generator −3.7%；手寫 bytecode 的 `VMDispatch` 與 `VMFrames` 在兩種 runner 上慢 1%～7.5%。迴圈變小沒有讓排列穩定，假設不成立，已還原（`1ee407e`）。原始輸出在 [benchstat/stage9b/16-cold-d27ca59-e746cae](../implementation/evidence/W-17-vm/benchstat/stage9b/16-cold-d27ca59-e746cae)。
+
+結論：幾個百分點的排列起伏目前沒有便宜的解法。之後的工作挑單項就能帶來遠大於這個起伏的改動，例如把陣列讀寫與呼叫也納入快速路徑，讓整個迴圈不回指令迴圈。
 
 ### 獨立審查
 
