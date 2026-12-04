@@ -218,6 +218,41 @@ func (s *vmState) loop() {
 				goto raise
 			}
 			goto advance
+		case opFusedCompareBranch:
+			op := bytecode.BinaryOp(in.aux)
+			a, b := regs[in.b], regs[in.c]
+			r, ok := s.fastBinary(op, a, b)
+			if !ok {
+				var err error
+				if r, err = s.binary(op, a, b); err != nil {
+					rerr = err
+					goto raise
+				}
+				if s.stopped() {
+					return
+				}
+			}
+			if err := s.setReg(regs, in.a, r); err != nil {
+				rerr = err
+				goto raise
+			}
+			// The Branch at pc+1, with its own step and location.
+			pc++
+			f.pc = pc
+			s.steps++
+			if s.steps >= s.next && s.slow() {
+				return
+			}
+			br := &code[pc]
+			target := int(br.c)
+			if r.boolean {
+				target = int(br.b)
+			}
+			if target <= pc && s.poll() {
+				return
+			}
+			pc = target
+			continue
 		case bytecode.OpJump:
 			target := int(in.a)
 			if target <= pc && s.poll() {
@@ -538,6 +573,21 @@ func (s *vmState) loop() {
 				rerr = err
 				goto raise
 			}
+		case bytecode.OpStaticInit:
+			bound, err := s.staticInit(f, in)
+			if err != nil {
+				rerr = err
+				goto raise
+			}
+			if bound {
+				target := int(in.b)
+				if target <= pc && s.poll() {
+					return
+				}
+				pc = target
+				continue
+			}
+			goto advance
 		case bytecode.OpBindStatic:
 			if err := s.bindStatic(f, in); err != nil {
 				rerr = err
@@ -575,6 +625,25 @@ func (s *vmState) loop() {
 			if err := s.declareClass(int(in.b)); err != nil {
 				rerr = err
 				goto raise
+			}
+		case bytecode.OpNew:
+			jump, err := s.newObject(f, in)
+			if err != nil {
+				rerr = err
+				goto raise
+			}
+			if s.stopped() {
+				return
+			}
+			if jump {
+				if in.nkill != 0 {
+					if err := s.kill(f, in); err != nil {
+						rerr = err
+						goto raise
+					}
+				}
+				pc = int(in.c)
+				continue
 			}
 		case bytecode.OpInitMethod:
 			if err := s.initMethod(f, in); err != nil {
@@ -694,9 +763,63 @@ func (s *vmState) loop() {
 				rerr = err
 				goto raise
 			}
+		case bytecode.OpParamDefault:
+			// RECV_INIT: the default's code is skipped for a passed argument,
+			// and for a default an earlier call evaluated and cached.
+			passed := int(in.a) < f.nargs && (f.call == nil || !f.call.isOmitted(in.a))
+			if !passed {
+				hit, err := s.cachedDefault(f, in.a)
+				if err != nil {
+					rerr = err
+					goto raise
+				}
+				passed = hit
+			}
+			if passed {
+				target := int(in.b)
+				if target <= pc && s.poll() {
+					return
+				}
+				pc = target
+				continue
+			}
+			goto advance
+		case bytecode.OpExit:
+			code := 0
+			if in.aux == 1 {
+				n, c, err := s.exitStatus(regs[in.a])
+				if err != nil {
+					rerr = err
+					goto raise
+				}
+				if c.kind != endNormal {
+					rerr = c
+					goto raise
+				}
+				if s.stopped() {
+					return
+				}
+				code = n
+			}
+			// raise unwinds the frames of this run (vmState.exitFrames).
+			rerr = completion{kind: endExit, code: code}
+			goto raise
 		case bytecode.OpThrow:
 			rerr = s.throwValue(regs, in.a)
 			goto raise
+		case bytecode.OpGeneratorCreate:
+			// The call returns its Generator; the frame waits in it.
+			if err := s.createGenerator(f, pc); err != nil {
+				rerr = err
+				goto raise
+			}
+			if s.ended || s.poll() {
+				return
+			}
+			f = s.frames[len(s.frames)-1]
+			code, regs = f.fn.quick, f.regs
+			pc = f.pc + 1
+			continue
 		case bytecode.OpYield, bytecode.OpYieldFrom:
 			suspend := true
 			var err error
@@ -741,30 +864,68 @@ func (s *vmState) loop() {
 			}
 			s.suspended, s.ended, s.end = true, true, completion{}
 			return
-		default:
-			// Rare instructions run outside the loop (vm_cold.go).
-			act, npc, v, err := s.coldOp(f, in, pc)
-			switch act {
-			case coldBreak:
-			case coldAdvance:
-				goto advance
-			case coldJump:
-				pc = npc
-				continue
-			case coldRaise:
+		case bytecode.OpLeave:
+			var live []uint32
+			if in.b != 0 {
+				live = f.fn.leaveLive[in.b-1]
+			}
+			var carry uint32
+			if in.aux == bytecode.LeaveCarry {
+				carry = in.c + 1
+			}
+			npc, err := s.leave(f, pc, int(in.a), live, carry, value{}, false)
+			pc = npc
+			if err != nil {
+				f.pc = pc
 				rerr = err
 				goto raise
-			case coldRet:
-				rv = v
-				goto ret
-			case coldReload:
-				f = s.frames[len(s.frames)-1]
-				code, regs = f.fn.quick, f.regs
-				pc = f.pc + 1
-				continue
-			default:
+			}
+			if s.poll() {
 				return
 			}
+			continue
+		case bytecode.OpEndFinally:
+			kind, npc, p, err := s.endFinally(f, pc)
+			switch {
+			case kind == pendThrow:
+				rerr = &vmThrown{object: p.ex}
+				goto raise
+			case kind == pendReturn:
+				rv = p.val
+				goto ret
+			case kind == pendClose:
+				// A generator being closed: the next finally block around
+				// this one runs, or the generator ends.
+				if h := through(f.fn, pc, -1); h >= 0 {
+					f.pend = append(f.pend, vmPending{h: h, kind: pendClose})
+					pc = int(f.fn.handlers[h].target)
+					if err := s.releaseDead(f, f.fn.handlers[h].live); err != nil {
+						f.pc = pc
+						rerr = err
+						goto raise
+					}
+					continue
+				}
+				s.ended = true
+				s.end = completion{}
+				return
+			case kind != pendJump:
+				rerr = err
+				goto raise
+			}
+			pc = npc
+			if err != nil {
+				f.pc = pc
+				rerr = err
+				goto raise
+			}
+			if s.poll() {
+				return
+			}
+			continue
+		default:
+			rerr = s.unsupported("the " + opcodeName(in.op) + " instruction")
+			goto raise
 		}
 		if s.stopped() {
 			return
