@@ -201,11 +201,10 @@ type vmState struct {
 	// end is how the run ended, once ended is set.
 	end completion
 
-	// joinSlots and joinRecent let join append in place (see join).
-	joinSlots  [4]joinSlot
-	joinRecent [4]string
-	joinNext   int
-	joinTick   uint64
+	// joins lets join append in place (see join); allocated by the first
+	// join that needs it, so a run that joins no strings does not pay for
+	// it.
+	joins *vmJoins
 
 	// offsetBuf holds the bytes of offsetLast, the string the last string
 	// offset write built, when offsetValid is set, so that a write
@@ -850,10 +849,18 @@ func (s *vmState) unwind() {
 	s.constCache = nil
 }
 
-// joinRecentMax bounds the results joinRecent remembers, so that it does not
+// joinRecentMax bounds the results vmJoins.recent remembers, so that it does not
 // keep large dead strings reachable; a longer string that is extended still
 // stays in its slot once it has one.
 const joinRecentMax = 1 << 20
+
+// vmJoins is the state join keeps to append in place.
+type vmJoins struct {
+	slots  [4]joinSlot
+	recent [4]string
+	next   int
+	tick   uint64
+}
 
 // joinSlot is a buffer join appends to, and the string it last built
 // there (see join).
@@ -873,9 +880,9 @@ func (sl *joinSlot) grow(a, b string, n int) {
 }
 
 // recentJoin reports whether str is one of the last results of join.
-func (s *vmState) recentJoin(str string) bool {
-	for i := range s.joinRecent {
-		if len(s.joinRecent[i]) == len(str) && s.joinRecent[i] == str {
+func (j *vmJoins) recentJoin(str string) bool {
+	for i := range j.recent {
+		if len(j.recent[i]) == len(str) && j.recent[i] == str {
 			return true
 		}
 	}
@@ -898,11 +905,11 @@ const vmCopyChunk = 4 << 20
 // result is unused.
 //
 // A string that a recent join built and that is extended goes to one of
-// the joinSlots, whose buffer then keeps room behind it: the next a . b
+// the slots of s.joins, whose buffer then keeps room behind it: the next a . b
 // whose a is that string appends b there instead of copying a, so a loop
 // of $s .= ... is linear instead of quadratic, as PHP's in-place append
 // is. Each slot follows one growing string; other joins in between leave
-// it alone, and a new candidate (one of joinRecent, the last few results)
+// it alone, and a new candidate (one of the last few results)
 // takes the slot used longest ago. The bytes of a string handed out are
 // never written again (a strings.Builder only appends, and Reset leaves its
 // old buffer alone), so every string stays immutable. Comparing a with a
@@ -911,36 +918,41 @@ const vmCopyChunk = 4 << 20
 // gives the same result.
 func (s *vmState) join(a, b string) value {
 	n := len(a) + len(b)
-	if len(b) > 0 && len(a) > 0 && n <= vmCopyChunk {
-		s.joinTick++
+	js := s.joins
+	if js == nil && n <= joinRecentMax {
+		js = new(vmJoins)
+		s.joins = js
+	}
+	if len(b) > 0 && len(a) > 0 && n <= vmCopyChunk && js != nil {
+		js.tick++
 		oldest := 0
-		for i := range s.joinSlots {
-			sl := &s.joinSlots[i]
+		for i := range js.slots {
+			sl := &js.slots[i]
 			if len(sl.last) == len(a) && sl.last == a {
 				if sl.buf.Len() == len(a) && sl.buf.Cap()-len(a) >= len(b) {
 					sl.buf.WriteString(b)
 				} else {
 					sl.grow(a, b, n)
 				}
-				sl.last, sl.used = sl.buf.String(), s.joinTick
+				sl.last, sl.used = sl.buf.String(), js.tick
 				return stringValue(sl.last)
 			}
-			if sl.used < s.joinSlots[oldest].used {
+			if sl.used < js.slots[oldest].used {
 				oldest = i
 			}
 		}
-		if s.recentJoin(a) {
-			sl := &s.joinSlots[oldest]
+		if js.recentJoin(a) {
+			sl := &js.slots[oldest]
 			sl.grow(a, b, n)
-			sl.last, sl.used = sl.buf.String(), s.joinTick
+			sl.last, sl.used = sl.buf.String(), js.tick
 			return stringValue(sl.last)
 		}
 	}
 	if n <= vmCopyChunk {
 		r := a + b
-		if n <= joinRecentMax {
-			s.joinRecent[s.joinNext%len(s.joinRecent)] = r
-			s.joinNext++
+		if js != nil && n <= joinRecentMax {
+			js.recent[js.next%len(js.recent)] = r
+			js.next++
 		}
 		return stringValue(r)
 	}

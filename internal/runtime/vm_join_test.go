@@ -10,7 +10,7 @@ import (
 // extending recent results, extending older ones, joining unrelated
 // strings and joining a string with itself, and checks after every step
 // that each string join ever returned still has the bytes it had: the
-// in-place append (joinSlots) must never write over a string handed out
+// in-place append (vmJoins) must never write over a string handed out
 // (W-17 stage 9B; REQ-001).
 func TestVMJoinKeepsHandedOutStrings(t *testing.T) {
 	h, err := newHeap(64)
