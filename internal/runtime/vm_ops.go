@@ -87,9 +87,6 @@ func (s *vmState) arrayGet(regs []value, in *vmInstr) error {
 // which can end the run, and makes them once: the general path repeats
 // runtimeCheck in separate and assignPHP with no PHP code between.
 func (s *vmState) arrayOverwrite(f *vmFrame, in *vmInstr, a *phpArray) (done bool, err error) {
-	if a == nil || a.owner != s.h || a.refcount != 1 {
-		return false, nil
-	}
 	var k *value
 	if bytecode.ArrayWriteFlags(in.aux)&bytecode.KeyLocation != 0 {
 		l := f.locs[in.b]
@@ -101,12 +98,11 @@ func (s *vmState) arrayOverwrite(f *vmFrame, in *vmInstr, a *phpArray) (done boo
 		k = &f.regs[in.b]
 	}
 	v, ok := s.scalarOperand(f, in.c, bytecode.ArrayWriteFlags(in.aux)&bytecode.ValueLocation != 0)
-	key, plain := s.h.plainKey(k)
-	if !ok || !plain {
+	if !ok {
 		return false, nil
 	}
-	b, ok := a.lookup(key)
-	if ok && b.val.kind >= valueArray {
+	b, key, found, plain := s.scalarWritePlan(a, k)
+	if !plain {
 		return false, nil
 	}
 	if s.stopped() {
@@ -115,13 +111,34 @@ func (s *vmState) arrayOverwrite(f *vmFrame, in *vmInstr, a *phpArray) (done boo
 	if err := s.h.runtimeCheck(); err != nil {
 		return true, err
 	}
-	if !ok {
+	if !found {
 		// heap.element inserts null under a missing key, then the value
 		// is assigned over it.
 		b = a.insert(key, nullValue(), s.h.width)
 	}
 	b.val = v
 	return true, s.arraySetResult(f, in, v)
+}
+
+// scalarWritePlan is the part of arrayOverwrite that decides, without
+// changing anything, whether a scalar can be written by key k into array a
+// directly: a is this run's, only one variable owns it, k converts as it is
+// (plainKey), and the element is absent or holds a scalar. It returns the
+// element when it exists and the converted key otherwise. The fast chain
+// (vm_fast.go) makes the same decision.
+func (s *vmState) scalarWritePlan(a *phpArray, k *value) (b *bucket, key arrayKey, found, ok bool) {
+	if a == nil || a.owner != s.h || a.refcount != 1 {
+		return nil, arrayKey{}, false, false
+	}
+	key, ok = s.h.plainKey(k)
+	if !ok {
+		return nil, arrayKey{}, false, false
+	}
+	b, found = a.lookup(key)
+	if found && b.val.kind >= valueArray {
+		return nil, arrayKey{}, false, false
+	}
+	return b, key, found, true
 }
 
 // arrayPush is arrayAppend for a scalar (scalarOperand) appended to an

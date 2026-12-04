@@ -73,6 +73,14 @@ const (
 	fLeBrI
 	fEqBrI
 	fNeBrI
+	// fElemGet is opQuickElemGet: x and y are the window slots of the array
+	// and key variables, dst the destination register.
+	fElemGet
+	// fArraySet is an ArraySet with no result register that writes a
+	// scalar: x is the container variable's slot, y the key's slot
+	// (register or variable), dst the value's slot; dl says the value is a
+	// variable, which must be defined.
+	fArraySet
 )
 
 type fastOp struct {
@@ -234,6 +242,53 @@ func (f *vmFunction) buildFast(consts []value) {
 			if !branch {
 				op.npc = int32(pc) + int32(op.n)
 			}
+		case opQuickElemGet:
+			var ok bool
+			if op.x, ok = local(q.b & 0xffff); !ok {
+				continue
+			}
+			if op.y, ok = local(q.c & 0xffff); !ok || !temp(q.b>>16) || !temp(q.c>>16) || !temp(q.a) {
+				continue
+			}
+			op.code, op.n, op.dst, op.npc = fElemGet, 3, int32(q.a), int32(pc)+3
+		case bytecode.OpArraySet:
+			flags := bytecode.ArrayWriteFlags(q.aux)
+			if _, result := bytecode.ArraySetResult(q.aux); result {
+				continue
+			}
+			var ok bool
+			if op.x, ok = local(q.a); !ok {
+				continue
+			}
+			if flags&bytecode.KeyLocation != 0 {
+				op.y, ok = local(q.b)
+			} else {
+				op.y, ok = int32(q.b), int(q.b) < f.nvals
+			}
+			if !ok {
+				continue
+			}
+			if flags&bytecode.ValueLocation != 0 {
+				op.dst, ok = local(q.c)
+				op.dl = true
+			} else {
+				op.dst, ok = int32(q.c), int(q.c) < f.nvals
+			}
+			if !ok {
+				continue
+			}
+			// Its kill list may only name the key and value registers:
+			// both hold scalars when it runs, and killing a scalar does
+			// nothing.
+			for _, k := range f.kills[q.kill : q.kill+uint32(q.nkill)] {
+				if (flags&bytecode.KeyLocation != 0 || k != q.b) && (flags&bytecode.ValueLocation != 0 || k != q.c) {
+					ok = false
+				}
+			}
+			if !ok {
+				continue
+			}
+			op.code, op.npc = fArraySet, int32(pc)+1
 		case opQuickIncDec:
 			slot, ok := local(q.b)
 			if !ok || !temp(q.a) {
@@ -531,7 +586,8 @@ func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 	}
 	ops := fn.fast
 	consts := s.prog.consts
-	wide := s.h.width == 64
+	h := s.h
+	wide := h.width == 64
 	next := s.next
 	start := s.steps - 1
 	steps := start
@@ -580,6 +636,59 @@ chain:
 			if s.poll() {
 				return 0, fastStop
 			}
+			op = &ops[op.next]
+			continue
+		case fElemGet:
+			c, k := &win[op.x], &win[op.y]
+			if c.kind != valueArray || c.array == nil || c.array.owner != h || h.closed {
+				break chain
+			}
+			key, plain := h.plainKey(k)
+			if !plain {
+				break chain
+			}
+			arr := c.array
+			b, found := arr.lookup(key)
+			if !found || b.val.kind >= valueArray {
+				break chain
+			}
+			// As quickElemGet: the Load's owner and its kill buffer the
+			// array as a possible cycle root.
+			if arr != h.rootedArray {
+				h.possibleRoot(arr)
+				h.rootedArray = arr
+			}
+			win[op.dst] = b.val
+			steps += int64(op.n)
+			op = &ops[op.next]
+			continue
+		case fArraySet:
+			c := &win[op.x]
+			if c.kind != valueArray {
+				break chain
+			}
+			v := win[op.dst]
+			if v.kind >= valueArray || op.dl && v.kind == valueUndefined {
+				break chain
+			}
+			if v.kind == valueUndefined {
+				v = nullValue()
+			}
+			b, key, found, plain := s.scalarWritePlan(c.array, &win[op.y])
+			if !plain {
+				break chain
+			}
+			// The checks that can end the run stay with the write. When one
+			// fails the chain leaves here, and the ArraySet the loop then
+			// runs meets the same state and ends the run as it would have.
+			if s.stopped() || h.runtimeCheck() != nil {
+				break chain
+			}
+			if !found {
+				b = c.array.insert(key, nullValue(), h.width)
+			}
+			b.val = v
+			steps += int64(op.n)
 			op = &ops[op.next]
 			continue
 		case fInc:
