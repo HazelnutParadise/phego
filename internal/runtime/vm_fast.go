@@ -36,8 +36,11 @@ import (
 //     IncDec results) holds an array, object or reference. A sequence
 //     skips the writes of its temporaries, which is only right when those
 //     registers hold nothing to release; fastOps write scalars only, so
-//     what holds on entry holds throughout. Other registers, such as the
-//     one a foreach keeps its array in, are not touched by the chain.
+//     what holds on entry holds throughout. Two operations write beyond
+//     that: fIterNext moves the position kept in the payload of the
+//     iterator register, which holds an array, is not in fastRegs and has
+//     its kind checked on every run, as iterNext does; and fArraySet
+//     writes a scalar into an element of an array only a variable owns.
 const opFast bytecode.Opcode = 0xff03
 
 // fastOp codes.
@@ -671,17 +674,6 @@ func numericBinary(op bytecode.BinaryOp, x, y *value) (fr float64, cond bool, ki
 // charged. See the outcomes above.
 func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 	fn := f.fn
-	// A foreach whose iterator is not an array (a generator, an object,
-	// a reference iteration) would leave at its first operation on every
-	// round: decline it before anything else. The iterator is a register,
-	// below len(f.regs) for every frame this function runs.
-	if at := fn.fastAt; pc < len(at) && at[pc] > 0 {
-		if first := &fn.fast[at[pc]-1]; first.code == fIterNext &&
-			(int(first.x) >= len(f.regs) || f.regs[first.x].kind != valueArray) {
-			return pc, fastPlain
-		}
-	}
-	// (The loop makes the same check first, from the entry's operand a.)
 	nv := fn.nvals
 	// The window: regs with locals right behind them in the same block.
 	if len(f.regs) != nv || len(f.locals) != fn.locals || cap(f.regs) < nv+fn.locals {
