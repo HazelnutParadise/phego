@@ -437,7 +437,13 @@ func (f *vmFunction) buildFast(consts []value) {
 			iterLoop[comp[i]] && op.code != fIterNext {
 			continue
 		}
-		quick[op.pc] = vmInstr{op: opFast}
+		entry := vmInstr{op: opFast}
+		if op.code == fIterNext {
+			// The loop checks the iterator itself before it calls
+			// runFast (see the opFast case of vmState.loop).
+			entry.a = uint32(op.x) + 1
+		}
+		quick[op.pc] = entry
 		entries++
 	}
 	if entries == 0 {
@@ -665,6 +671,17 @@ func numericBinary(op bytecode.BinaryOp, x, y *value) (fr float64, cond bool, ki
 // charged. See the outcomes above.
 func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 	fn := f.fn
+	// A foreach whose iterator is not an array (a generator, an object,
+	// a reference iteration) would leave at its first operation on every
+	// round: decline it before anything else. The iterator is a register,
+	// below len(f.regs) for every frame this function runs.
+	if at := fn.fastAt; pc < len(at) && at[pc] > 0 {
+		if first := &fn.fast[at[pc]-1]; first.code == fIterNext &&
+			(int(first.x) >= len(f.regs) || f.regs[first.x].kind != valueArray) {
+			return pc, fastPlain
+		}
+	}
+	// (The loop makes the same check first, from the entry's operand a.)
 	nv := fn.nvals
 	// The window: regs with locals right behind them in the same block.
 	if len(f.regs) != nv || len(f.locals) != fn.locals || cap(f.regs) < nv+fn.locals {
@@ -673,12 +690,6 @@ func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 	win := f.regs[:nv+fn.locals]
 	if fn.locals > 0 && &win[nv] != &f.locals[0] {
 		return pc, fastNone
-	}
-	// A foreach whose iterator is not an array (a generator, an object,
-	// a reference iteration) leaves at its first operation on every
-	// round: decline it before the entry checks.
-	if first := &fn.fast[fn.fastAt[pc]-1]; first.code == fIterNext && win[first.x].kind != valueArray {
-		return pc, fastPlain
 	}
 	for _, m := range fn.fastLocs {
 		if f.locs[m.reg] != m.want {
