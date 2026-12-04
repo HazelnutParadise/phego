@@ -201,6 +201,11 @@ type vmState struct {
 	// end is how the run ended, once ended is set.
 	end completion
 
+	// joins lets join append in place (see join); allocated by the first
+	// join that needs it, so a run that joins no strings does not pay for
+	// it.
+	joins *vmJoins
+
 	// offsetBuf holds the bytes of offsetLast, the string the last string
 	// offset write built, when offsetValid is set, so that a write
 	// extending it appends instead of copying (offsetString).
@@ -513,7 +518,10 @@ func (s *vmState) push(fn *vmFunction, argc int, dest uint32) error {
 	}
 	fr := s.newFrame()
 	into := s.into
-	if into != (vmEnter{}) {
+	// Field by field: comparing the struct as a whole is a call to
+	// memequal on every push.
+	if into.this != nil || into.scope != nil || into.called != nil || into.closure != nil ||
+		into.via != 0 || into.internal || into.ctor {
 		s.into = vmEnter{}
 	}
 	// Field by field: the frame object lives on the heap, and assigning
@@ -557,14 +565,25 @@ func (s *vmState) push(fn *vmFunction, argc int, dest uint32) error {
 		fr.elems, fr.freshE = s.elems.grow(fn.nelems), true
 	}
 	args := s.args[len(s.args)-argc:]
+	composite := false
 	for i, a := range args {
+		if a.kind >= valueArray {
+			composite = true
+		} else if a.kind == valueString {
+			args[i].text = "" // not kept reachable by the stack's spare room
+		}
 		if i < fn.params {
 			fr.regs[i] = a // ownership moves from the argument stack
 		} else {
 			fr.extra = append(fr.extra, a)
 		}
 	}
-	clear(args)
+	// The slots past the stack's length are never read: they are cleared
+	// only so that they do not keep an array or object reachable for Go's
+	// collector (a string's pointer is dropped above).
+	if composite {
+		clear(args)
+	}
 	s.args = s.args[:len(s.args)-argc]
 	if len(fn.captures) != 0 && into.closure != nil {
 		s.bindCaptures(fr, into.closure.closure)
@@ -830,6 +849,46 @@ func (s *vmState) unwind() {
 	s.constCache = nil
 }
 
+// joinRecentMax bounds the results vmJoins.recent remembers, so that it does not
+// keep large dead strings reachable; a longer string that is extended still
+// stays in its slot once it has one.
+const joinRecentMax = 1 << 20
+
+// vmJoins is the state join keeps to append in place.
+type vmJoins struct {
+	slots  [4]joinSlot
+	recent [4]string
+	next   int
+	tick   uint64
+}
+
+// joinSlot is a buffer join appends to, and the string it last built
+// there (see join).
+type joinSlot struct {
+	buf  strings.Builder
+	last string
+	used uint64
+}
+
+// grow starts the slot's buffer again with a . b and room for as much
+// again; the old buffer, and the strings built in it, are left alone.
+func (sl *joinSlot) grow(a, b string, n int) {
+	sl.buf.Reset()
+	sl.buf.Grow(min(2*n, vmCopyChunk))
+	sl.buf.WriteString(a)
+	sl.buf.WriteString(b)
+}
+
+// recentJoin reports whether str is one of the last results of join.
+func (j *vmJoins) recentJoin(str string) bool {
+	for i := range j.recent {
+		if len(j.recent[i]) == len(str) && j.recent[i] == str {
+			return true
+		}
+	}
+	return false
+}
+
 // codeKind maps a Binary aux to its operator spelling for the helpers.
 var binaryOps = [...]string{
 	bytecode.Add: "+", bytecode.Subtract: "-", bytecode.Multiply: "*", bytecode.Divide: "/", bytecode.Power: "**",
@@ -844,9 +903,58 @@ const vmCopyChunk = 4 << 20
 // in chunks with a cancellation poll between them, so a run that copies
 // very large strings still ends promptly; when the run was stopped the
 // result is unused.
+//
+// A string that a recent join built and that is extended goes to one of
+// the slots of s.joins, whose buffer then keeps room behind it: the next a . b
+// whose a is that string appends b there instead of copying a, so a loop
+// of $s .= ... is linear instead of quadratic, as PHP's in-place append
+// is. Each slot follows one growing string; other joins in between leave
+// it alone, and a new candidate (one of the last few results)
+// takes the slot used longest ago. The bytes of a string handed out are
+// never written again (a strings.Builder only appends, and Reset leaves its
+// old buffer alone), so every string stays immutable. Comparing a with a
+// remembered string looks at the lengths and then the data pointers first:
+// the usual case costs nothing, and a different string with the same bytes
+// gives the same result.
 func (s *vmState) join(a, b string) value {
-	if len(a)+len(b) <= vmCopyChunk {
-		return stringValue(a + b)
+	n := len(a) + len(b)
+	js := s.joins
+	if js == nil && n <= joinRecentMax {
+		js = new(vmJoins)
+		s.joins = js
+	}
+	if len(b) > 0 && len(a) > 0 && n <= vmCopyChunk && js != nil {
+		js.tick++
+		oldest := 0
+		for i := range js.slots {
+			sl := &js.slots[i]
+			if len(sl.last) == len(a) && sl.last == a {
+				if sl.buf.Len() == len(a) && sl.buf.Cap()-len(a) >= len(b) {
+					sl.buf.WriteString(b)
+				} else {
+					sl.grow(a, b, n)
+				}
+				sl.last, sl.used = sl.buf.String(), js.tick
+				return stringValue(sl.last)
+			}
+			if sl.used < js.slots[oldest].used {
+				oldest = i
+			}
+		}
+		if js.recentJoin(a) {
+			sl := &js.slots[oldest]
+			sl.grow(a, b, n)
+			sl.last, sl.used = sl.buf.String(), js.tick
+			return stringValue(sl.last)
+		}
+	}
+	if n <= vmCopyChunk {
+		r := a + b
+		if js != nil && n <= joinRecentMax {
+			js.recent[js.next%len(js.recent)] = r
+			js.next++
+		}
+		return stringValue(r)
 	}
 	if s.poll() {
 		return nullValue()
@@ -1132,6 +1240,105 @@ func (s *vmState) ret(v value) error {
 		err = rerr
 	}
 	return err
+}
+
+// retFrom returns v from the top frame f to its caller: through retSimple
+// when it applies, through ret otherwise. It is one call in the
+// instruction loop, which keeps the loop's own code as small as it was.
+func (s *vmState) retFrom(f *vmFrame, v value) error {
+	if !f.fn.plainReturn {
+		if done, err := s.retSimple(f, v); done {
+			return err
+		}
+	}
+	return s.ret(v)
+}
+
+// retSimple is ret for the frame that has nothing to release or hand back
+// but $this and its Closure object while something else still holds them:
+// no generator, pending finally, extra or collected arguments, call it
+// started and did not make, argument it left on the stack, and register or
+// variable holding an array, object or reference; the caller's destination
+// holds a scalar. For such a frame pop
+// releases nothing that can reach a count of zero, so no destructor or
+// other PHP code runs: it clears and gives back the window, then drops one
+// owner of $this and of the Closure in that order (which may buffer them as
+// possible cycle roots, as heap.release does). retSimple does the same
+// directly. It reports false, having changed nothing, for any other frame,
+// and ret then runs as before.
+func (s *vmState) retSimple(f *vmFrame, v value) (bool, error) {
+	n := len(s.frames)
+	this, closure := f.this, f.closure
+	if this != nil && (this.refcount < 2 || !s.h.owned(&value{kind: valueObject, object: this})) ||
+		closure != nil && (closure.refcount < 2 || !s.h.owned(&value{kind: valueObject, object: closure})) {
+		return false, nil
+	}
+	if f.generator != nil || f.resumed || f.via != 0 ||
+		f.extra != nil || f.call != nil || len(f.pend) > 0 ||
+		len(s.args) > f.argBase || n < 2 {
+		return false, nil
+	}
+	if c := len(s.calls); c > 0 && s.calls[c-1].depth >= n {
+		return false, nil
+	}
+	caller := s.frames[n-2]
+	if int(f.dest) >= len(caller.regs) || caller.regs[f.dest].kind >= valueArray {
+		return false, nil
+	}
+	w := f.regs[:len(f.regs)+len(f.locals)]
+	if len(f.locals) > 0 && &w[len(f.regs)] != &f.locals[0] {
+		return false, nil
+	}
+	for i := range w {
+		if w[i].kind >= valueArray {
+			return false, nil
+		}
+	}
+	// Every slot holds a scalar: making it undefined is all the clearing
+	// does that anything reads (kind, and boolean, which marks an
+	// explicitly unset variable). A string's pointer is dropped too, so
+	// that the window does not keep a dead string reachable; the other
+	// payload fields hold no pointer and are overwritten by the next write.
+	for i := range w {
+		if w[i].kind == valueString {
+			w[i].text = ""
+		}
+		w[i].kind, w[i].boolean = valueUndefined, false
+	}
+	clear(f.locs)
+	if len(f.elems) > 0 {
+		clear(f.elems)
+	}
+	s.vals.top -= len(w)
+	s.locs.top -= len(f.locs)
+	s.elems.top -= len(f.elems)
+	if f.freshV {
+		s.vals.shrink()
+	}
+	if f.freshL {
+		s.locs.shrink()
+	}
+	if f.freshE {
+		s.elems.shrink()
+	}
+	f.freshV, f.freshL, f.freshE = false, false, false
+	f.ctor = false
+	f.this, f.closure = nil, nil
+	s.frames = s.frames[:n-1]
+	if outer := caller.called; s.h.currentCalledScope != outer {
+		s.h.currentCalledScope = outer
+	}
+	var err error
+	if this != nil {
+		err = s.releaseObject(this)
+	}
+	if closure != nil {
+		if cerr := s.releaseObject(closure); err == nil {
+			err = cerr
+		}
+	}
+	caller.regs[f.dest] = v
+	return true, err
 }
 
 // take moves the value out of register r, defined or not, as an owned value;

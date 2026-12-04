@@ -78,6 +78,13 @@ func (s *vmState) loop() {
 			}
 			in = &f.code[pc]
 			goto again
+		case opQuickThisGet, opQuickThisSet:
+			if !s.quickThis(f, in) {
+				in = &f.code[pc]
+				goto again
+			}
+			pc += 2
+			continue
 		case opQuickElemGet:
 			if !s.quickElemGet(f, in) {
 				in = &f.code[pc]
@@ -971,7 +978,7 @@ func (s *vmState) loop() {
 			s.end = completion{kind: endReturn, value: rv, returnOwned: true}
 			return
 		}
-		if err := s.ret(rv); err != nil {
+		if err := s.retFrom(f, rv); err != nil {
 			rv = value{}
 			rerr = err
 			goto raise

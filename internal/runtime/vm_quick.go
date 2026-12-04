@@ -49,6 +49,14 @@ const (
 	// opQuickElemGet is [Load] [Load] ArrayGet: an element of an array
 	// variable read by an integer or string variable, $a[$i].
 	opQuickElemGet bytecode.Opcode = 0xff06
+	// opQuickThisGet is [This] PropGet: a declared property of $this read
+	// through the PropGet's inline cache. a is the PropGet's destination,
+	// b the This register, cache the PropGet's cache.
+	opQuickThisGet bytecode.Opcode = 0xff07
+	// opQuickThisSet is [This] PropSet: a declared property of $this
+	// written through the PropSet's inline cache. a is the This register,
+	// c the value register, aux the PropSet's aux, cache its cache.
+	opQuickThisSet bytecode.Opcode = 0xff08
 )
 
 // Operand and destination modes of opQuickBinary, packed in vmInstr.nkill:
@@ -147,6 +155,37 @@ func (f *vmFunction) quicken() {
 			if ok && (quick == nil || quick[start].op == f.code[start].op) {
 				put(start, vmInstr{op: opQuickArgs, a: uint32(k)})
 			}
+		case bytecode.OpThis:
+			if in.aux != 0 || in.nkill != 0 || pc+1 >= len(f.code) {
+				continue
+			}
+			next := &f.code[pc+1]
+			if next.op != bytecode.OpPropGet || next.b != in.a || next.a == in.a || next.cache == 0 ||
+				next.nkill != 1 || f.kills[next.kill] != in.a {
+				continue
+			}
+			if quick != nil && (quick[pc].op != in.op || quick[pc+1].op != next.op) {
+				continue
+			}
+			put(pc, vmInstr{op: opQuickThisGet, a: next.a, b: in.a, cache: next.cache})
+		case bytecode.OpPropSet:
+			// [This] PropSet on $this, killing only the This register and
+			// the value register.
+			if pc == 0 || in.cache == 0 || in.c == in.a {
+				continue
+			}
+			prev := &f.code[pc-1]
+			if prev.op != bytecode.OpThis || prev.aux != 0 || prev.nkill != 0 || prev.a != in.a || !killed(in, in.a) {
+				continue
+			}
+			own := true
+			for _, k := range f.kills[in.kill : in.kill+uint32(in.nkill)] {
+				own = own && (k == in.a || k == in.c)
+			}
+			if !own || quick != nil && (quick[pc-1].op != prev.op || quick[pc].op != in.op) {
+				continue
+			}
+			put(pc-1, vmInstr{op: opQuickThisSet, a: in.a, c: in.c, aux: in.aux, cache: in.cache})
 		case bytecode.OpArrayGet:
 			// [Load container] [Load key] ArrayGet, a plain read that
 			// kills both registers.
@@ -556,5 +595,96 @@ func (s *vmState) quickElemGet(f *vmFrame, q *vmInstr) bool {
 	}
 	regs[q.a] = b.val
 	s.steps += 2
+	return true
+}
+
+// quickThis runs opQuickThisGet or opQuickThisSet.
+func (s *vmState) quickThis(f *vmFrame, q *vmInstr) bool {
+	if q.op == opQuickThisGet {
+		return s.quickThisGet(f, q)
+	}
+	return s.quickThisSet(f, q)
+}
+
+// quickThisGet reads a declared property of $this into register q.a, as
+// This and a PropGet that hits its inline cache do. It reports false,
+// having changed nothing, unless both take their plain path: $this is an
+// object of this run, the cache matches its class and the frame's scope,
+// the property holds a value that is not an array, object or reference
+// target of those kinds, and the registers hold nothing to release. This
+// takes an owner of $this and the PropGet's kill list drops it again,
+// which leaves the count as it was and buffers $this as a possible cycle
+// root (heap.release); quickThisGet buffers it the same way. The This
+// register is dead after the PropGet and is not written.
+func (s *vmState) quickThisGet(f *vmFrame, q *vmInstr) bool {
+	if s.steps+1 >= s.next {
+		return false
+	}
+	this, h := f.this, s.h
+	if this == nil || h.closed || f.regs[q.b].kind >= valueArray || f.regs[q.a].kind >= valueArray ||
+		!h.owned(&value{kind: valueObject, object: this}) {
+		return false
+	}
+	c := s.cacheOf(q)
+	if !c.readable || c.class != this.class || c.scope != f.scope || this.lazy != nil {
+		return false
+	}
+	v := this.props.declared[c.slot]
+	if v.kind == valueUndefined {
+		return false
+	}
+	if v.kind == valueReference {
+		v = v.ref.target
+	}
+	if v.kind >= valueArray {
+		return false
+	}
+	f.regs[q.a] = v
+	if this != h.rootedObject {
+		h.possibleRoot(this)
+		h.rootedObject = this
+	}
+	s.steps++
+	return true
+}
+
+// quickThisSet writes register q.c to a declared property of $this, as This
+// and a PropSet that takes its cached path do. It reports false, having
+// changed nothing, unless both take their plain path with nothing to
+// release: $this is an object of this run, the cache matches its class and
+// the frame's scope and says the property may be written directly, the
+// property holds a scalar and is not a reference, the value is a scalar its
+// type takes, and the This register holds nothing to release. The owner
+// This takes and the kill drops leave the count as it was and buffer $this
+// as a possible cycle root, which quickThisSet does too; the value register
+// holds a scalar, so its kill does nothing. The This register is dead
+// after the PropSet and is not written.
+func (s *vmState) quickThisSet(f *vmFrame, q *vmInstr) bool {
+	if s.steps+1 >= s.next {
+		return false
+	}
+	this, h := f.this, s.h
+	v := f.regs[q.c]
+	if mode := bytecode.AuxMemberMode(q.aux); mode != 0 && (mode == bytecode.MemberBindRef || v.kind != valueInt) {
+		return false
+	}
+	if this == nil || h.closed || f.regs[q.a].kind >= valueArray || v.kind == valueUndefined || v.kind >= valueArray ||
+		!h.owned(&value{kind: valueObject, object: this}) {
+		return false
+	}
+	c := s.cacheOf(q)
+	if !c.writable || c.class != this.class || c.scope != f.scope || this.lazy != nil {
+		return false
+	}
+	slot := &this.props.declared[c.slot]
+	if slot.kind == valueUndefined || slot.kind >= valueArray || c.typ != "" && !vmTypeAccepts(c.typ, v) {
+		return false
+	}
+	*slot = v
+	if this != h.rootedObject {
+		h.possibleRoot(this)
+		h.rootedObject = this
+	}
+	s.steps++
 	return true
 }

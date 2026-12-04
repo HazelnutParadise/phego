@@ -1,0 +1,196 @@
+goos: linux
+goarch: arm64
+pkg: github.com/HazelnutParadise/phego/internal/runtime
+                             │    before    │                after                │
+                             │    sec/op    │   sec/op     vs base                │
+ExecutionCall-4                1003.5n ± 3%   980.8n ± 4%        ~ (p=0.697 n=10)
+VMDispatch/arith/switch-4       335.6µ ± 0%   329.5µ ± 0%   -1.82% (p=0.002 n=10)
+VMDispatch/arith/closures-4     808.7µ ± 0%   812.1µ ± 0%   +0.43% (p=0.000 n=10)
+VMDispatch/arith/fused-4        487.2µ ± 0%   476.7µ ± 0%   -2.17% (p=0.000 n=10)
+VMDispatch/branch/switch-4      573.0µ ± 0%   566.7µ ± 0%   -1.10% (p=0.000 n=10)
+VMDispatch/branch/closures-4    1.243m ± 0%   1.246m ± 0%   +0.21% (p=0.002 n=10)
+VMDispatch/branch/fused-4       723.5µ ± 0%   706.7µ ± 0%   -2.33% (p=0.000 n=10)
+VMDispatch/concat/switch-4      605.6µ ± 2%   188.0µ ± 0%  -68.95% (p=0.000 n=10)
+VMDispatch/concat/closures-4    701.1µ ± 1%   295.3µ ± 0%  -57.88% (p=0.000 n=10)
+VMDispatch/concat/fused-4       631.4µ ± 2%   205.0µ ± 0%  -67.53% (p=0.000 n=10)
+VMDispatch/fib/switch-4         2.377m ± 0%   2.106m ± 0%  -11.41% (p=0.000 n=10)
+VMDispatch/fib/closures-4       3.337m ± 0%   3.307m ± 0%   -0.88% (p=0.000 n=10)
+VMDispatch/fib/fused-4          2.395m ± 0%   2.113m ± 0%  -11.78% (p=0.000 n=10)
+VMDispatch/array/switch-4       882.0µ ± 0%   868.9µ ± 1%   -1.49% (p=0.002 n=10)
+VMDispatch/array/closures-4     1.853m ± 1%   1.862m ± 0%   +0.47% (p=0.004 n=10)
+VMDispatch/array/fused-4        1.251m ± 1%   1.221m ± 1%   -2.40% (p=0.000 n=10)
+VMFrames/arith/slab-4           335.2µ ± 0%   329.2µ ± 3%   -1.80% (p=0.019 n=10)
+VMFrames/branch/slab-4          574.5µ ± 0%   567.0µ ± 0%   -1.30% (p=0.002 n=10)
+VMFrames/concat/slab-4          620.1µ ± 3%   188.3µ ± 1%  -69.63% (p=0.000 n=10)
+VMFrames/fib/slab-4             2.376m ± 0%   2.102m ± 0%  -11.53% (p=0.000 n=10)
+VMFrames/array/slab-4           881.5µ ± 1%   866.7µ ± 1%   -1.68% (p=0.002 n=10)
+VMLocals/slots-4                455.3µ ± 1%   405.2µ ± 0%  -11.00% (p=0.000 n=10)
+VMGenerators/foreach-4          673.1µ ± 0%   670.7µ ± 0%   -0.35% (p=0.000 n=10)
+VMGenerators/yieldfrom-4        699.5µ ± 0%   699.3µ ± 0%        ~ (p=0.190 n=10)
+VMGenerators/send-4             1.193m ± 0%   1.182m ± 0%   -0.96% (p=0.000 n=10)
+VMGenerators/array-4            464.5µ ± 1%   476.7µ ± 2%   +2.62% (p=0.000 n=10)
+VMGenerators/empty-4            4.109µ ± 1%   4.127µ ± 1%        ~ (p=0.541 n=10)
+VMWorkloads/arith-4             91.06µ ± 0%   91.52µ ± 0%   +0.50% (p=0.001 n=10)
+VMWorkloads/float-4            100.03µ ± 0%   99.93µ ± 0%        ~ (p=0.225 n=10)
+VMWorkloads/concat-4            2.644m ± 3%   1.595m ± 0%  -39.67% (p=0.000 n=10)
+VMWorkloads/array_rw-4          553.4µ ± 1%   563.2µ ± 1%   +1.78% (p=0.000 n=10)
+VMWorkloads/array_assoc-4       1.386m ± 0%   1.410m ± 0%   +1.72% (p=0.000 n=10)
+VMWorkloads/array_foreach-4     468.1µ ± 1%   480.3µ ± 1%   +2.59% (p=0.000 n=10)
+VMWorkloads/call-4              473.6µ ± 0%   402.6µ ± 0%  -14.99% (p=0.000 n=10)
+VMWorkloads/recursion-4        1038.3µ ± 0%   851.5µ ± 0%  -17.99% (p=0.000 n=10)
+VMWorkloads/method-4            1.443m ± 0%   1.040m ± 0%  -27.91% (p=0.000 n=10)
+VMWorkloads/closure-4           858.4µ ± 0%   782.2µ ± 0%   -8.88% (p=0.000 n=10)
+VMWorkloads/generator-4         672.9µ ± 0%   670.7µ ± 0%   -0.33% (p=0.000 n=10)
+VMWorkloads/empty-4             4.123µ ± 0%   4.136µ ± 1%        ~ (p=0.239 n=10)
+geomean                         495.4µ        422.3µ       -14.75%
+
+                             │     before     │                  after                  │
+                             │      B/op      │     B/op       vs base                  │
+ExecutionCall-4                    384.0 ± 0%      384.0 ± 0%        ~ (p=1.000 n=10) ¹
+VMDispatch/arith/switch-4        3.183Ki ± 0%    3.431Ki ± 0%   +7.81% (p=0.000 n=10)
+VMDispatch/arith/closures-4      5.696Ki ± 0%    5.951Ki ± 0%   +4.47% (p=0.000 n=10)
+VMDispatch/arith/fused-4         3.184Ki ± 0%    3.434Ki ± 0%   +7.85% (p=0.000 n=10)
+VMDispatch/branch/switch-4       3.184Ki ± 0%    3.434Ki ± 0%   +7.85% (p=0.000 n=10)
+VMDispatch/branch/closures-4     7.916Ki ± 0%    8.166Ki ± 0%   +3.16% (p=0.000 n=10)
+VMDispatch/branch/fused-4        3.185Ki ± 0%    3.435Ki ± 0%   +7.85% (p=0.000 n=10)
+VMDispatch/concat/switch-4     1211.37Ki ± 0%    18.42Ki ± 0%  -98.48% (p=0.000 n=10)
+VMDispatch/concat/closures-4   1214.14Ki ± 0%    21.18Ki ± 0%  -98.26% (p=0.000 n=10)
+VMDispatch/concat/fused-4      1211.38Ki ± 0%    18.42Ki ± 0%  -98.48% (p=0.000 n=10)
+VMDispatch/fib/switch-4          121.0Ki ± 0%    121.2Ki ± 0%   +0.20% (p=0.000 n=10)
+VMDispatch/fib/closures-4        123.4Ki ± 0%    123.7Ki ± 0%   +0.18% (p=0.000 n=10)
+VMDispatch/fib/fused-4           121.0Ki ± 0%    121.2Ki ± 0%   +0.21% (p=0.000 n=10)
+VMDispatch/array/switch-4        242.4Ki ± 0%    242.6Ki ± 0%   +0.10% (p=0.000 n=10)
+VMDispatch/array/closures-4      246.8Ki ± 0%    247.0Ki ± 0%   +0.11% (p=0.000 n=10)
+VMDispatch/array/fused-4         242.4Ki ± 0%    242.6Ki ± 0%   +0.10% (p=0.000 n=10)
+VMFrames/arith/slab-4            3.183Ki ± 0%    3.433Ki ± 0%   +7.86% (p=0.000 n=10)
+VMFrames/branch/slab-4           3.184Ki ± 0%    3.434Ki ± 0%   +7.85% (p=0.000 n=10)
+VMFrames/concat/slab-4         1211.38Ki ± 0%    18.42Ki ± 0%  -98.48% (p=0.000 n=10)
+VMFrames/fib/slab-4              121.0Ki ± 0%    121.2Ki ± 0%   +0.20% (p=0.000 n=10)
+VMFrames/array/slab-4            242.4Ki ± 0%    242.6Ki ± 0%   +0.10% (p=0.000 n=10)
+VMLocals/slots-4                 9.927Ki ± 0%   10.176Ki ± 0%   +2.51% (p=0.000 n=10)
+VMGenerators/foreach-4           5.859Ki ± 0%    6.109Ki ± 0%   +4.27% (p=0.000 n=10)
+VMGenerators/yieldfrom-4         7.142Ki ± 0%    7.392Ki ± 0%   +3.50% (p=0.000 n=10)
+VMGenerators/send-4              6.095Ki ± 0%    6.345Ki ± 0%   +4.10% (p=0.000 n=10)
+VMGenerators/array-4             242.4Ki ± 0%    242.7Ki ± 0%   +0.10% (p=0.000 n=10)
+VMGenerators/empty-4             3.172Ki ± 0%    3.422Ki ± 0%   +7.88% (p=0.000 n=10)
+VMWorkloads/arith-4              3.180Ki ± 0%    3.430Ki ± 0%   +7.85% (p=0.000 n=10)
+VMWorkloads/float-4              3.180Ki ± 0%    3.430Ki ± 0%   +7.88% (p=0.000 n=10)
+VMWorkloads/concat-4           4230.16Ki ± 0%    69.58Ki ± 0%  -98.36% (p=0.000 n=10)
+VMWorkloads/array_rw-4           242.4Ki ± 0%    242.6Ki ± 0%   +0.10% (p=0.000 n=10)
+VMWorkloads/array_assoc-4        5.984Ki ± 0%    6.234Ki ± 0%   +4.18% (p=0.000 n=10)
+VMWorkloads/array_foreach-4      242.4Ki ± 0%    242.7Ki ± 0%   +0.10% (p=0.000 n=10)
+VMWorkloads/call-4               3.367Ki ± 0%    3.617Ki ± 0%   +7.42% (p=0.000 n=10)
+VMWorkloads/recursion-4          14.90Ki ± 0%    15.15Ki ± 0%   +1.68% (p=0.000 n=10)
+VMWorkloads/method-4             7.876Ki ± 0%    8.126Ki ± 0%   +3.17% (p=0.000 n=10)
+VMWorkloads/closure-4            4.273Ki ± 0%    4.523Ki ± 0%   +5.85% (p=0.000 n=10)
+VMWorkloads/generator-4          5.859Ki ± 0%    6.109Ki ± 0%   +4.27% (p=0.000 n=10)
+VMWorkloads/empty-4              3.172Ki ± 0%    3.422Ki ± 0%   +7.88% (p=0.000 n=10)
+geomean                          26.38Ki         16.01Ki       -39.30%
+¹ all samples are equal
+
+                             │   before    │                 after                 │
+                             │  allocs/op  │  allocs/op   vs base                  │
+ExecutionCall-4                 6.000 ± 0%    6.000 ± 0%        ~ (p=1.000 n=10) ¹
+VMDispatch/arith/switch-4       13.00 ± 0%    13.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMDispatch/arith/closures-4     87.00 ± 0%    87.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMDispatch/arith/fused-4        13.00 ± 0%    13.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMDispatch/branch/switch-4      13.00 ± 0%    13.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMDispatch/branch/closures-4    147.0 ± 0%    147.0 ± 0%        ~ (p=1.000 n=10) ¹
+VMDispatch/branch/fused-4       13.00 ± 0%    13.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMDispatch/concat/switch-4     1415.0 ± 0%    423.0 ± 0%  -70.11% (p=0.000 n=10)
+VMDispatch/concat/closures-4   1495.0 ± 0%    503.0 ± 0%  -66.35% (p=0.000 n=10)
+VMDispatch/concat/fused-4      1415.0 ± 0%    423.0 ± 0%  -70.11% (p=0.000 n=10)
+VMDispatch/fib/switch-4         28.00 ± 0%    28.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMDispatch/fib/closures-4       103.0 ± 0%    103.0 ± 0%        ~ (p=1.000 n=10) ¹
+VMDispatch/fib/fused-4          28.00 ± 0%    28.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMDispatch/array/switch-4       127.0 ± 0%    127.0 ± 0%        ~ (p=1.000 n=10) ¹
+VMDispatch/array/closures-4     261.0 ± 0%    261.0 ± 0%        ~ (p=1.000 n=10) ¹
+VMDispatch/array/fused-4        127.0 ± 0%    127.0 ± 0%        ~ (p=1.000 n=10) ¹
+VMFrames/arith/slab-4           13.00 ± 0%    13.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMFrames/branch/slab-4          13.00 ± 0%    13.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMFrames/concat/slab-4         1415.0 ± 0%    423.0 ± 0%  -70.11% (p=0.000 n=10)
+VMFrames/fib/slab-4             28.00 ± 0%    28.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMFrames/array/slab-4           127.0 ± 0%    127.0 ± 0%        ~ (p=1.000 n=10) ¹
+VMLocals/slots-4                17.00 ± 0%    17.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMGenerators/foreach-4          42.00 ± 0%    42.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMGenerators/yieldfrom-4        52.00 ± 0%    52.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMGenerators/send-4             42.00 ± 0%    42.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMGenerators/array-4            128.0 ± 0%    128.0 ± 0%        ~ (p=1.000 n=10) ¹
+VMGenerators/empty-4            12.00 ± 0%    12.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMWorkloads/arith-4             13.00 ± 0%    13.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMWorkloads/float-4             13.00 ± 0%    13.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMWorkloads/concat-4           9.914k ± 0%   5.922k ± 0%  -40.27% (p=0.000 n=10)
+VMWorkloads/array_rw-4          127.0 ± 0%    127.0 ± 0%        ~ (p=1.000 n=10) ¹
+VMWorkloads/array_assoc-4       32.00 ± 0%    32.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMWorkloads/array_foreach-4     128.0 ± 0%    128.0 ± 0%        ~ (p=1.000 n=10) ¹
+VMWorkloads/call-4              15.00 ± 0%    15.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMWorkloads/recursion-4         19.00 ± 0%    19.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMWorkloads/method-4            64.00 ± 0%    64.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMWorkloads/closure-4           26.00 ± 0%    26.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMWorkloads/generator-4         42.00 ± 0%    42.00 ± 0%        ~ (p=1.000 n=10) ¹
+VMWorkloads/empty-4             12.00 ± 0%    12.00 ± 0%        ~ (p=1.000 n=10) ¹
+geomean                         58.70         51.33       -12.54%
+¹ all samples are equal
+
+                             │   before    │                after                 │
+                             │  steps/op   │  steps/op    vs base                 │
+VMDispatch/arith/switch-4      32.01k ± 0%   32.01k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/arith/closures-4    32.01k ± 0%   32.01k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/arith/fused-4       32.01k ± 0%   32.01k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/branch/switch-4     49.21k ± 0%   49.21k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/branch/closures-4   49.21k ± 0%   49.21k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/branch/fused-4      49.21k ± 0%   49.21k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/concat/switch-4     8.015k ± 0%   8.015k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/concat/closures-4   8.015k ± 0%   8.015k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/concat/fused-4      8.015k ± 0%   8.015k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/fib/switch-4        108.7k ± 0%   108.7k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/fib/closures-4      108.7k ± 0%   108.7k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/fib/fused-4         108.7k ± 0%   108.7k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/array/switch-4      62.02k ± 0%   62.02k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/array/closures-4    62.02k ± 0%   62.02k ± 0%       ~ (p=1.000 n=10) ¹
+VMDispatch/array/fused-4       62.02k ± 0%   62.02k ± 0%       ~ (p=1.000 n=10) ¹
+VMFrames/arith/slab-4          32.01k ± 0%   32.01k ± 0%       ~ (p=1.000 n=10) ¹
+VMFrames/branch/slab-4         49.21k ± 0%   49.21k ± 0%       ~ (p=1.000 n=10) ¹
+VMFrames/concat/slab-4         8.015k ± 0%   8.015k ± 0%       ~ (p=1.000 n=10) ¹
+VMFrames/fib/slab-4            108.7k ± 0%   108.7k ± 0%       ~ (p=1.000 n=10) ¹
+VMFrames/array/slab-4          62.02k ± 0%   62.02k ± 0%       ~ (p=1.000 n=10) ¹
+VMGenerators/foreach-4         34.03k ± 0%   34.03k ± 0%       ~ (p=1.000 n=10) ¹
+VMGenerators/yieldfrom-4       34.04k ± 0%   34.04k ± 0%       ~ (p=1.000 n=10) ¹
+VMGenerators/send-4            48.03k ± 0%   48.03k ± 0%       ~ (p=1.000 n=10) ¹
+VMGenerators/array-4           30.03k ± 0%   30.03k ± 0%       ~ (p=1.000 n=10) ¹
+VMGenerators/empty-4            4.000 ± 0%    4.000 ± 0%       ~ (p=1.000 n=10) ¹
+VMWorkloads/arith-4            50.68k ± 0%   50.68k ± 0%       ~ (p=1.000 n=10) ¹
+VMWorkloads/float-4            48.02k ± 0%   48.02k ± 0%       ~ (p=1.000 n=10) ¹
+VMWorkloads/concat-4           68.02k ± 0%   68.02k ± 0%       ~ (p=1.000 n=10) ¹
+VMWorkloads/array_rw-4         50.03k ± 0%   50.03k ± 0%       ~ (p=1.000 n=10) ¹
+VMWorkloads/array_assoc-4      62.08k ± 0%   62.08k ± 0%       ~ (p=1.000 n=10) ¹
+VMWorkloads/array_foreach-4    30.03k ± 0%   30.03k ± 0%       ~ (p=1.000 n=10) ¹
+VMWorkloads/call-4             42.02k ± 0%   42.02k ± 0%       ~ (p=1.000 n=10) ¹
+VMWorkloads/recursion-4        67.17k ± 0%   67.17k ± 0%       ~ (p=1.000 n=10) ¹
+VMWorkloads/method-4           68.03k ± 0%   68.03k ± 0%       ~ (p=1.000 n=10) ¹
+VMWorkloads/closure-4          44.02k ± 0%   44.02k ± 0%       ~ (p=1.000 n=10) ¹
+VMWorkloads/generator-4        34.03k ± 0%   34.03k ± 0%       ~ (p=1.000 n=10) ¹
+VMWorkloads/empty-4             4.000 ± 0%    4.000 ± 0%       ~ (p=1.000 n=10) ¹
+geomean                        25.11k        25.11k       +0.00%
+¹ all samples are equal
+
+                            │    before    │                after                │
+                            │   sec/elem   │  sec/elem    vs base                │
+VMGenerators/foreach-4         336.5n ± 0%   335.3n ± 0%   -0.34% (p=0.000 n=10)
+VMGenerators/yieldfrom-4       349.8n ± 0%   349.6n ± 0%        ~ (p=0.159 n=10)
+VMGenerators/send-4            596.6n ± 0%   591.0n ± 0%   -0.96% (p=0.000 n=10)
+VMGenerators/array-4           232.3n ± 1%   238.3n ± 2%   +2.63% (p=0.000 n=10)
+VMGenerators/empty-4           4.109µ ± 1%   4.127µ ± 1%        ~ (p=0.541 n=10)
+VMWorkloads/arith-4            45.53n ± 0%   45.76n ± 0%   +0.51% (p=0.000 n=10)
+VMWorkloads/float-4            50.02n ± 0%   49.97n ± 0%        ~ (p=0.194 n=10)
+VMWorkloads/concat-4          1322.5n ± 3%   797.7n ± 0%  -39.69% (p=0.000 n=10)
+VMWorkloads/array_rw-4         276.7n ± 1%   281.6n ± 1%   +1.77% (p=0.000 n=10)
+VMWorkloads/array_assoc-4      693.2n ± 0%   705.1n ± 0%   +1.72% (p=0.000 n=10)
+VMWorkloads/array_foreach-4    234.0n ± 1%   240.1n ± 1%   +2.61% (p=0.000 n=10)
+VMWorkloads/call-4             236.8n ± 0%   201.3n ± 0%  -14.99% (p=0.000 n=10)
+VMWorkloads/recursion-4        200.9n ± 0%   164.8n ± 0%  -17.97% (p=0.000 n=10)
+VMWorkloads/method-4           721.6n ± 0%   520.2n ± 0%  -27.91% (p=0.000 n=10)
+VMWorkloads/closure-4          429.2n ± 0%   391.1n ± 0%   -8.88% (p=0.000 n=10)
+VMWorkloads/generator-4        336.4n ± 0%   335.3n ± 0%   -0.33% (p=0.000 n=10)
+VMWorkloads/empty-4            4.123µ ± 0%   4.136µ ± 1%        ~ (p=0.239 n=10)
+geomean                        401.8n        374.3n        -6.84%

@@ -82,17 +82,21 @@ type vmFunction struct {
 	// pc, and the location registers it relies on.
 	// quickBase is quick as quicken made it, which the loop falls back
 	// to where the chain cannot run.
-	quickBase  []vmInstr
-	fast       []fastOp
-	fastAt     []int32
-	fastLocs   []fastLoc
-	fastRegs   []uint32
-	lines      []int32
-	files      []string // per instruction; "" for a synthetic position
-	kills      []uint32
-	localNames []string
-	paramLocal []int32 // local of parameter i, -1 if the prologue does not store it
-	paramPC    []int32 // pc of the prologue Store that receives parameter i, or -1
+	quickBase []vmInstr
+	// plainReturn makes every return of the function go through ret, not
+	// retSimple. Only tests set it, on a copy of a Program, to compare the
+	// two.
+	plainReturn bool
+	fast        []fastOp
+	fastAt      []int32
+	fastLocs    []fastLoc
+	fastRegs    []uint32
+	lines       []int32
+	files       []string // per instruction; "" for a synthetic position
+	kills       []uint32
+	localNames  []string
+	paramLocal  []int32 // local of parameter i, -1 if the prologue does not store it
+	paramPC     []int32 // pc of the prologue Store that receives parameter i, or -1
 	// paramNames and paramByRef come from the parameter table (format
 	// 1.6): nil when the function records nothing, else one entry per
 	// parameter register. variadic says a variadic parameter follows them,

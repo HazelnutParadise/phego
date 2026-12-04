@@ -13,12 +13,13 @@ import (
 )
 
 // unquickened is a copy of p whose loop dispatches the format's
-// instructions only.
+// instructions only and returns through ret only (no retSimple).
 func unquickened(p *Program) *Program {
 	q := *p
 	q.funcs = append([]vmFunction(nil), p.funcs...)
 	for i := range q.funcs {
 		q.funcs[i].quick = q.funcs[i].code
+		q.funcs[i].plainReturn = true
 	}
 	return &q
 }
@@ -105,6 +106,35 @@ $x = ($a[$i] = 44); d($x); $i = 3; $y = $a[$i] = $u; d($y); $z = null; $i = 0; $
 $big = [9223372036854775807 => 1]; try { $big[] = 2; } catch (Error $e) { echo $e->getMessage(), "\n"; } $p = [1, 2, 3]; foreach ($p as $pk => $pv) { $j = $pk + 3; $p[$j] = $pv * 2; $p[] = 0; if ($pk == 0) { $p[$pk] = 100; } } show($p); $g = [[1, 2], [3]]; $i = 1; $j = 0; $g[$i][$j] = 30; $g[$i][] = 31; echo $g[1][0], $g[1][1], "\n";
 $w = []; for ($q = 0; $q < 20; $q++) { $w[] = $q; } for ($q = 0; $q < 20; $q++) { $w[$q] = $w[$q] * 2; } $q = 19; d($w[$q]); $o = new D(3); $h = [$o]; $o = null; $i = 0; $h[$i] = 1; echo "gone\n"; }
 run(); echo "after\n";`},
+	{"returns", `<?php class D { public $n; public $k = 0; function __construct($n) { $this->n = $n; } function __destruct() { echo "~", $this->n, "\n"; } function m($x) { $this->k = $this->k + $x; return $this->k; } static function s($x) { return $x * 2; } function self() { return $this; } }
+function plain($a, $b) { $c = $a . $b; return $c; } function deep($n) { if ($n == 0) { return 0; } return deep($n - 1) + 1; } function mk($n) { return new D($n); } function arr($n) { return [$n, $n]; }
+function run() { $o = new D(1); $s = 0; for ($i = 0; $i < 5; $i++) { $s = $s + $o->m($i); } echo $s, " ", D::s(4), " ", plain("a", 1.5), " ", deep(20), "\n";
+echo (new D(2))->m(7), "\n"; echo "after2\n"; echo mk(3)->m(1), "\n"; echo "after3\n"; $t = new D(4); $u = $t->self(); $t = null; echo $u->m(2), "\n"; $u = null; echo "after4\n";
+$k = 3; $f = function ($x) use ($k) { return $x * $k; }; $g = fn ($x) => $x + $k; $s2 = 0; for ($i = 0; $i < 4; $i++) { $s2 = $s2 + $f($i) + $g($i); } echo $s2, "\n"; echo (function ($x) { return $x + 1; })(41), "\n";
+$h = function () { return new D(5); }; $r = $h(); echo $r->n, "\n"; $r = null; $a = arr(6); echo $a[1], "\n"; $o = null; echo "end\n"; }
+run(); echo "after\n";`},
+	{"appends", `<?php function run() { $a = ""; $b = ""; for ($i = 0; $i < 30; $i++) { $a .= "a" . $i; $t = "t" . $i; $b .= $t; if ($i == 10) { $c = $a; } } $c .= "!"; $a .= "?"; echo $a, "\n", $b, "\n", $c, "\n";
+$s = [ "", "", "", "", "", "" ]; for ($i = 0; $i < 12; $i++) { for ($j = 0; $j < 6; $j++) { $s[$j] .= $j; } } echo implode_($s), "\n"; $d = "xy"; for ($i = 0; $i < 4; $i++) { $d .= $d; } echo $d, "\n"; $e = "e"; $f = $e . "1"; $g = $f . "2"; $h = $f . "3"; echo $f, $g, $h, "\n"; $k = ""; for ($i = 0; $i < 5; $i++) { $k = $k . $i; $m = $k; $m .= "-"; echo $m; } echo "\n", $k, "\n"; }
+function implode_($a) { $r = ""; foreach ($a as $v) { $r .= $v . ","; } return $r; }
+run();`},
+	{"thisprops", `<?php class D { function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }
+class P { public $a = 1; public int $i = 2; public ?int $ni = null; public string $s = "s"; public float $f = 1.5; protected $p = 3; private $q = 4; public readonly int $r; public $o; public $arr = [1]; public $u;
+ function __construct() { $this->r = 9; $this->o = new D("o"); }
+ function run() { for ($k = 0; $k < 3; $k++) { $this->a = $this->a + $k; $this->i = $this->i * 2; $this->f = $this->f + $k; $this->s = $this->s . $k; $this->p = $this->p + $this->q; $this->q = $this->q - 1; $this->a++; $this->i--; }
+  echo $this->a, " ", $this->i, " ", $this->f, " ", $this->s, " ", $this->p, " ", $this->q, " ", $this->r, "\n";
+  try { $this->i = "12"; echo $this->i, "\n"; $this->i = 1.0; echo $this->i, "\n"; $this->i = "x"; } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
+  try { $this->i = 1.5; } catch (TypeError $e) { echo "TE\n"; } echo $this->i, "\n";
+  $this->f = 3; var_dump_($this->f); $this->ni = 5; $this->ni = null; var_dump_($this->ni); $this->s = 5; var_dump_($this->s);
+  try { $this->r = 10; } catch (Error $e) { echo $e->getMessage(), "\n"; }
+  $x = &$this->a; $this->a = 100; echo $x, "\n"; $x = 7; echo $this->a, "\n"; unset($x);
+  $this->o = 5; echo "after o\n"; $this->arr = 2; echo $this->arr, "\n"; echo $this->u === null ? "null" : "set", "\n"; $this->dyn = 1; echo $this->dyn, "\n";
+  $big = 9223372036854775807; $this->a = $big; $this->a++; var_dump_($this->a); }
+}
+function var_dump_($v) { if (is_int_($v)) { echo "int ", $v; } elseif ($v === null) { echo "null"; } else { echo "other ", $v; } echo "\n"; }
+function is_int_($v) { return $v === (int)$v && !($v === (float)$v); }
+class Q extends P { function sub() { $this->p = $this->p + 1; echo $this->p, "\n"; } }
+class M { private $data = ["x" => 1]; function __get($n) { echo "get $n\n"; return $this->data[$n] ?? 0; } function __set($n, $v) { echo "set $n\n"; $this->data[$n] = $v; } function t() { $this->x = $this->x + 1; echo $this->x, "\n"; } }
+$p = new P; $p->run(); $q = new Q; $q->sub(); $q->run(); (new M)->t(); $p = null; echo "end\n";`},
 	{"undefined", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $s = $u + 1; d($s); $t = 2 * $w; d($t); if ($q < 3) { echo "lt\n"; } $z++; d($z); $y--; d($y); } run();`},
 	{"references", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $i = 0; $r = &$i; for ($k = 0; $k < 5; $k++) { $i = $i + 2; $r = $r * 2; $r++; } d($i); d($r); $a = [1, 2]; $e = &$a[0]; $e = $e + 5; $e++; d($a); } run();`},
 	{"destructors", `<?php class D { function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }
