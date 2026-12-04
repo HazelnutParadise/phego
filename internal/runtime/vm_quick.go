@@ -598,6 +598,14 @@ func (s *vmState) quickElemGet(f *vmFrame, q *vmInstr) bool {
 	return true
 }
 
+// quickThis runs opQuickThisGet or opQuickThisSet.
+func (s *vmState) quickThis(f *vmFrame, q *vmInstr) bool {
+	if q.op == opQuickThisGet {
+		return s.quickThisGet(f, q)
+	}
+	return s.quickThisSet(f, q)
+}
+
 // quickThisGet reads a declared property of $this into register q.a, as
 // This and a PropGet that hits its inline cache do. It reports false,
 // having changed nothing, unless both take their plain path: $this is an

@@ -1230,6 +1230,18 @@ func (s *vmState) ret(v value) error {
 	return err
 }
 
+// retFrom returns v from the top frame f to its caller: through retSimple
+// when it applies, through ret otherwise. It is one call in the
+// instruction loop, which keeps the loop's own code as small as it was.
+func (s *vmState) retFrom(f *vmFrame, v value) error {
+	if !f.fn.plainReturn {
+		if done, err := s.retSimple(f, v); done {
+			return err
+		}
+	}
+	return s.ret(v)
+}
+
 // retSimple is ret for the frame that has nothing to release or hand back
 // but $this and its Closure object while something else still holds them:
 // no generator, pending finally, extra or collected arguments, call it
