@@ -971,7 +971,17 @@ func (s *vmState) loop() {
 			s.end = completion{kind: endReturn, value: rv, returnOwned: true}
 			return
 		}
-		if err := s.ret(rv); err != nil {
+		done, err := false, error(nil)
+		if !f.fn.plainReturn {
+			done, err = s.retSimple(f, rv)
+		}
+		if !done {
+			if err := s.ret(rv); err != nil {
+				rv = value{}
+				rerr = err
+				goto raise
+			}
+		} else if err != nil {
 			rv = value{}
 			rerr = err
 			goto raise

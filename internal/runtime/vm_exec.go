@@ -513,7 +513,10 @@ func (s *vmState) push(fn *vmFunction, argc int, dest uint32) error {
 	}
 	fr := s.newFrame()
 	into := s.into
-	if into != (vmEnter{}) {
+	// Field by field: comparing the struct as a whole is a call to
+	// memequal on every push.
+	if into.this != nil || into.scope != nil || into.called != nil || into.closure != nil ||
+		into.via != 0 || into.internal || into.ctor {
 		s.into = vmEnter{}
 	}
 	// Field by field: the frame object lives on the heap, and assigning
@@ -557,14 +560,23 @@ func (s *vmState) push(fn *vmFunction, argc int, dest uint32) error {
 		fr.elems, fr.freshE = s.elems.grow(fn.nelems), true
 	}
 	args := s.args[len(s.args)-argc:]
+	composite := false
 	for i, a := range args {
+		if a.kind >= valueArray {
+			composite = true
+		}
 		if i < fn.params {
 			fr.regs[i] = a // ownership moves from the argument stack
 		} else {
 			fr.extra = append(fr.extra, a)
 		}
 	}
-	clear(args)
+	// The slots past the stack's length are never read: they are cleared
+	// only so that they do not keep an array or object reachable for Go's
+	// collector.
+	if composite {
+		clear(args)
+	}
 	s.args = s.args[:len(s.args)-argc]
 	if len(fn.captures) != 0 && into.closure != nil {
 		s.bindCaptures(fr, into.closure.closure)
@@ -1132,6 +1144,79 @@ func (s *vmState) ret(v value) error {
 		err = rerr
 	}
 	return err
+}
+
+// retSimple is ret for the frame that has nothing to release or hand back
+// but $this and its Closure object while something else still holds them:
+// no generator, pending finally, extra or collected arguments, call it
+// started and did not make, argument it left on the stack, register or
+// variable holding an array, object or reference, and window that opened a
+// new chunk; the caller's destination holds a scalar. For such a frame pop
+// releases nothing that can reach a count of zero, so no destructor or
+// other PHP code runs: it clears and gives back the window, then drops one
+// owner of $this and of the Closure in that order (which may buffer them as
+// possible cycle roots, as heap.release does). retSimple does the same
+// directly. It reports false, having changed nothing, for any other frame,
+// and ret then runs as before.
+func (s *vmState) retSimple(f *vmFrame, v value) (bool, error) {
+	n := len(s.frames)
+	this, closure := f.this, f.closure
+	if this != nil && (this.refcount < 2 || !s.h.owned(&value{kind: valueObject, object: this})) ||
+		closure != nil && (closure.refcount < 2 || !s.h.owned(&value{kind: valueObject, object: closure})) {
+		return false, nil
+	}
+	if f.generator != nil || f.resumed || f.via != 0 ||
+		f.extra != nil || f.call != nil || len(f.pend) > 0 || f.freshV || f.freshL || f.freshE ||
+		len(s.args) > f.argBase || n < 2 {
+		return false, nil
+	}
+	if c := len(s.calls); c > 0 && s.calls[c-1].depth >= n {
+		return false, nil
+	}
+	caller := s.frames[n-2]
+	if int(f.dest) >= len(caller.regs) || caller.regs[f.dest].kind >= valueArray {
+		return false, nil
+	}
+	w := f.regs[:len(f.regs)+len(f.locals)]
+	if len(f.locals) > 0 && &w[len(f.regs)] != &f.locals[0] {
+		return false, nil
+	}
+	for i := range w {
+		if w[i].kind >= valueArray {
+			return false, nil
+		}
+	}
+	// Every slot holds a scalar: making it undefined is all the clearing
+	// does that anything reads (kind, and boolean, which marks an
+	// explicitly unset variable). The payload left behind is overwritten
+	// by the next write; the run's scratch is zeroed whole at the end.
+	for i := range w {
+		w[i].kind, w[i].boolean = valueUndefined, false
+	}
+	clear(f.locs)
+	if len(f.elems) > 0 {
+		clear(f.elems)
+	}
+	s.vals.top -= len(w)
+	s.locs.top -= len(f.locs)
+	s.elems.top -= len(f.elems)
+	f.ctor = false
+	f.this, f.closure = nil, nil
+	s.frames = s.frames[:n-1]
+	if outer := caller.called; s.h.currentCalledScope != outer {
+		s.h.currentCalledScope = outer
+	}
+	var err error
+	if this != nil {
+		err = s.releaseObject(this)
+	}
+	if closure != nil {
+		if cerr := s.releaseObject(closure); err == nil {
+			err = cerr
+		}
+	}
+	caller.regs[f.dest] = v
+	return true, err
 }
 
 // take moves the value out of register r, defined or not, as an owned value;
