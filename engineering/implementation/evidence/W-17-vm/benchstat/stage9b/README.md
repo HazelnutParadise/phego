@@ -26,6 +26,25 @@ uploaded, unchanged; `*.system.txt` names the runner's CPU and the commit.
 | `17-arrays-d27ca59-aee950c` | main against aee950c (element reads and writes in the chain) | 47399747978 |
 | `18-all-d27ca59-8e070a6` | main against 8e070a6 (keyed reads, Store and foreach in the chain) | 47401502239 |
 | `19-all-d27ca59-1a6f402` | main against 1a6f402 (foreach decline in the loop), and Phego against PHP at 1a6f402 | 47405790736 |
+| `20-float-d27ca59-7c121dc` | main against 7c121dc (float operations written out in runFast after the integer path) | 47464944120 |
+| `21-float-e1217ea-7c121dc` | e1217ea against 7c121dc alone | 47464955100 |
+| `22-operands-d27ca59-6cb7c11` | main against 6cb7c11 (operand pointers kept to the general path); reverted | 47467102900 |
+| `23-operands-7c121dc-6cb7c11` | 7c121dc against 6cb7c11 alone | 47467109942 |
+| `24-lean-d27ca59-c54f34d` | main against c54f34d (array, Store and foreach operations behind fastOther) | 47469884930 |
+| `25-align-d27ca59-7ffcff4-a`, `-b` | main against 7ffcff4 (loop padded back to a 64-byte boundary), two runs; reverted | 47472195947, 47472205370 |
+| `26-align-c54f34d-7ffcff4` | c54f34d against 7ffcff4: the 32 bytes alone | 47472214949 |
+| `27-sameloop-d27ca59-90216bd-a`, `-b` | main against 90216bd (the loop's code identical to main's), two runs; reverted | 47474350605, 47474357692 |
+| `28-sameloop-c54f34d-90216bd` | c54f34d against 90216bd alone | 47474365128 |
+| `29-shift-d27ca59-607e162-a`, `-b`, `-c` | main against 607e162 (branch codex/w17-layout-probe): main with only the loop moved to batch three's addresses, three runs | 47476481047, 47476489020, 47476496050 |
+| `30-perloop-d27ca59-15f2d8e` | main against 15f2d8e (entry checks per cycle) | 47481474787 |
+| `31-perloop-13e63fa-15f2d8e` | 13e63fa against 15f2d8e alone | 47481480770 |
+| `32-all-d27ca59-feaae3b` | main against feaae3b (entry checks in one pass) | 47483469410 |
+| `33-nofloat-d27ca59-b6db8f5-a`, `-b` | main against b6db8f5 (branch codex/w17-float-probe: chain floats through numericBinary only), two runs | 47485499886, 47485517447 |
+| `34-nofloat-feaae3b-b6db8f5` | feaae3b against b6db8f5 alone | 47485508465 |
+| `35-mainpath-d27ca59-e1a65d6-a`, `-b` | main against e1a65d6 (branch codex/w17-float-probe2: main's general path, no written-out floats), two runs | 47487336672, 47487354124 |
+| `36-mainpath-feaae3b-e1a65d6` | feaae3b against e1a65d6 alone | 47487345202 |
+| `37-floatout-d27ca59-6c4de4b-a`, `-b` | main against 6c4de4b (branch codex/w17-float-probe3: main's general path with float + - * < <= written out, the code adopted as aa7a520), two runs, and Phego against PHP | 47489128578, 47489143757 |
+| `38-floatout-e1a65d6-6c4de4b` | e1a65d6 against 6c4de4b alone | 47489135991 |
 
 `workloads-vs-php-<arch>.table.md` is the table to read. Its target column
 is 0.2 times PHP's time per element. "Go native" and "ideal interpreter"

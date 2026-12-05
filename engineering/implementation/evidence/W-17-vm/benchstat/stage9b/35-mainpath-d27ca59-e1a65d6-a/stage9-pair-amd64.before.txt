@@ -1,0 +1,442 @@
+# commit d27ca59f5d23fab7200fb7eea4909121ed3f976f
+# go version go1.26.11 linux/amd64
+goos: linux
+goarch: amd64
+pkg: github.com/HazelnutParadise/phego/internal/runtime
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkExecutionCall-4   	 2546545	       474.4 ns/op	     384 B/op	       6 allocs/op
+BenchmarkVMDispatch/arith/switch-4         	    5809	    206020 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/arith/closures-4       	    3350	    360858 ns/op	     32013 steps/op	    5833 B/op	      87 allocs/op
+BenchmarkVMDispatch/arith/fused-4          	    4244	    281325 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/switch-4        	    3267	    368343 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/closures-4      	    2078	    574955 ns/op	     49211 steps/op	    8101 B/op	     147 allocs/op
+BenchmarkVMDispatch/branch/fused-4         	    2815	    423906 ns/op	     49211 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMDispatch/concat/switch-4        	   10000	    114945 ns/op	      8015 steps/op	   18926 B/op	     424 allocs/op
+BenchmarkVMDispatch/concat/closures-4      	    7987	    148965 ns/op	      8015 steps/op	   21750 B/op	     504 allocs/op
+BenchmarkVMDispatch/concat/fused-4         	    9585	    124466 ns/op	      8015 steps/op	   18925 B/op	     424 allocs/op
+BenchmarkVMDispatch/fib/switch-4           	     926	   1282864 ns/op	    108692 steps/op	  123893 B/op	      28 allocs/op
+BenchmarkVMDispatch/fib/closures-4         	     669	   1794535 ns/op	    108692 steps/op	  126376 B/op	     103 allocs/op
+BenchmarkVMDispatch/fib/fused-4            	     926	   1312538 ns/op	    108692 steps/op	  123884 B/op	      28 allocs/op
+BenchmarkVMDispatch/array/switch-4         	    2331	    603214 ns/op	     62023 steps/op	  248199 B/op	     127 allocs/op
+BenchmarkVMDispatch/array/closures-4       	    1384	    862078 ns/op	     62023 steps/op	  252708 B/op	     261 allocs/op
+BenchmarkVMDispatch/array/fused-4          	    1736	    685967 ns/op	     62023 steps/op	  248201 B/op	     127 allocs/op
+BenchmarkVMFrames/arith/slab-4             	    5865	    205510 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMFrames/branch/slab-4            	    3273	    365940 ns/op	     49211 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMFrames/concat/slab-4            	   10000	    114347 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMFrames/fib/slab-4               	     926	   1283211 ns/op	    108692 steps/op	  123892 B/op	      28 allocs/op
+BenchmarkVMFrames/array/slab-4             	    2358	    511805 ns/op	     62023 steps/op	  248199 B/op	     127 allocs/op
+BenchmarkVMLocals/slots-4                  	    4941	    242153 ns/op	   10164 B/op	      17 allocs/op
+BenchmarkVMGenerators/foreach-4            	    3051	    390476 ns/op	       195.2 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMGenerators/yieldfrom-4          	    2796	    427394 ns/op	       213.7 ns/elem	     34036 steps/op	    7313 B/op	      52 allocs/op
+BenchmarkVMGenerators/send-4               	    1816	    655978 ns/op	       328.0 ns/elem	     48033 steps/op	    6240 B/op	      42 allocs/op
+BenchmarkVMGenerators/array-4              	    3636	    300086 ns/op	       150.0 ns/elem	     30033 steps/op	  248272 B/op	     128 allocs/op
+BenchmarkVMGenerators/empty-4              	  456838	      2310 ns/op	      2310 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+BenchmarkVMWorkloads/arith-4               	   15675	     76589 ns/op	        38.29 ns/elem	     50682 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMWorkloads/float-4               	   14007	     85401 ns/op	        42.70 ns/elem	     48017 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMWorkloads/concat-4              	    1220	    974755 ns/op	       487.4 ns/elem	     68024 steps/op	   71315 B/op	    5923 allocs/op
+BenchmarkVMWorkloads/array_rw-4            	    3506	    355721 ns/op	       177.9 ns/elem	     50029 steps/op	  248209 B/op	     127 allocs/op
+BenchmarkVMWorkloads/array_assoc-4         	    1515	    794711 ns/op	       397.4 ns/elem	     62076 steps/op	    6129 B/op	      32 allocs/op
+BenchmarkVMWorkloads/array_foreach-4       	    4161	    307289 ns/op	       153.6 ns/elem	     30033 steps/op	  248276 B/op	     128 allocs/op
+BenchmarkVMWorkloads/call-4                	    4987	    240979 ns/op	       120.5 ns/elem	     42015 steps/op	    3448 B/op	      15 allocs/op
+BenchmarkVMWorkloads/recursion-4           	    2235	    539909 ns/op	       104.5 ns/elem	     67172 steps/op	   15258 B/op	      19 allocs/op
+BenchmarkVMWorkloads/method-4              	    1810	    660240 ns/op	       330.1 ns/elem	     68030 steps/op	    8065 B/op	      64 allocs/op
+BenchmarkVMWorkloads/closure-4             	    2463	    483592 ns/op	       241.8 ns/elem	     44022 steps/op	    4376 B/op	      26 allocs/op
+BenchmarkVMWorkloads/generator-4           	    3033	    393016 ns/op	       196.5 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMWorkloads/empty-4               	  517812	      2334 ns/op	      2334 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/HazelnutParadise/phego/internal/runtime
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkExecutionCall-4   	 2553424	       468.5 ns/op	     384 B/op	       6 allocs/op
+BenchmarkVMDispatch/arith/switch-4         	    5878	    205465 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/arith/closures-4       	    3361	    354343 ns/op	     32013 steps/op	    5833 B/op	      87 allocs/op
+BenchmarkVMDispatch/arith/fused-4          	    4264	    279691 ns/op	     32013 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/switch-4        	    3250	    364722 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/closures-4      	    2090	    571979 ns/op	     49211 steps/op	    8105 B/op	     147 allocs/op
+BenchmarkVMDispatch/branch/fused-4         	    2826	    421047 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/concat/switch-4        	   10000	    114194 ns/op	      8015 steps/op	   18925 B/op	     424 allocs/op
+BenchmarkVMDispatch/concat/closures-4      	    8061	    147202 ns/op	      8015 steps/op	   21750 B/op	     504 allocs/op
+BenchmarkVMDispatch/concat/fused-4         	    9628	    123750 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMDispatch/fib/switch-4           	     925	   1285471 ns/op	    108692 steps/op	  123892 B/op	      28 allocs/op
+BenchmarkVMDispatch/fib/closures-4         	     673	   1762920 ns/op	    108692 steps/op	  126376 B/op	     103 allocs/op
+BenchmarkVMDispatch/fib/fused-4            	     934	   1273192 ns/op	    108692 steps/op	  123892 B/op	      28 allocs/op
+BenchmarkVMDispatch/array/switch-4         	    2409	    507111 ns/op	     62023 steps/op	  248199 B/op	     127 allocs/op
+BenchmarkVMDispatch/array/closures-4       	    1395	    857400 ns/op	     62023 steps/op	  252708 B/op	     261 allocs/op
+BenchmarkVMDispatch/array/fused-4          	    1756	    685133 ns/op	     62023 steps/op	  248200 B/op	     127 allocs/op
+BenchmarkVMFrames/arith/slab-4             	    5815	    206121 ns/op	     32013 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMFrames/branch/slab-4            	    3256	    367085 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMFrames/concat/slab-4            	   10000	    115404 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMFrames/fib/slab-4               	     918	   1293817 ns/op	    108692 steps/op	  123893 B/op	      28 allocs/op
+BenchmarkVMFrames/array/slab-4             	    2305	    512530 ns/op	     62023 steps/op	  248196 B/op	     127 allocs/op
+BenchmarkVMLocals/slots-4                  	    4963	    246817 ns/op	   10164 B/op	      17 allocs/op
+BenchmarkVMGenerators/foreach-4            	    3044	    392397 ns/op	       196.2 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMGenerators/yieldfrom-4          	    2781	    428205 ns/op	       214.1 ns/elem	     34036 steps/op	    7313 B/op	      52 allocs/op
+BenchmarkVMGenerators/send-4               	    1819	    658032 ns/op	       329.0 ns/elem	     48033 steps/op	    6240 B/op	      42 allocs/op
+BenchmarkVMGenerators/array-4              	    4177	    306017 ns/op	       153.0 ns/elem	     30033 steps/op	  248274 B/op	     128 allocs/op
+BenchmarkVMGenerators/empty-4              	  434625	      2355 ns/op	      2355 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+BenchmarkVMWorkloads/arith-4               	   15604	     76521 ns/op	        38.26 ns/elem	     50682 steps/op	    3257 B/op	      13 allocs/op
+BenchmarkVMWorkloads/float-4               	   14077	     85848 ns/op	        42.92 ns/elem	     48017 steps/op	    3257 B/op	      13 allocs/op
+BenchmarkVMWorkloads/concat-4              	    1219	    974663 ns/op	       487.3 ns/elem	     68024 steps/op	   71315 B/op	    5923 allocs/op
+BenchmarkVMWorkloads/array_rw-4            	    3498	    356395 ns/op	       178.2 ns/elem	     50029 steps/op	  248208 B/op	     127 allocs/op
+BenchmarkVMWorkloads/array_assoc-4         	    1488	    797383 ns/op	       398.7 ns/elem	     62076 steps/op	    6129 B/op	      32 allocs/op
+BenchmarkVMWorkloads/array_foreach-4       	    4056	    306593 ns/op	       153.3 ns/elem	     30033 steps/op	  248275 B/op	     128 allocs/op
+BenchmarkVMWorkloads/call-4                	    4995	    239886 ns/op	       119.9 ns/elem	     42015 steps/op	    3450 B/op	      15 allocs/op
+BenchmarkVMWorkloads/recursion-4           	    2232	    537153 ns/op	       104.0 ns/elem	     67172 steps/op	   15258 B/op	      19 allocs/op
+BenchmarkVMWorkloads/method-4              	    1812	    659715 ns/op	       329.9 ns/elem	     68030 steps/op	    8065 B/op	      64 allocs/op
+BenchmarkVMWorkloads/closure-4             	    2446	    481219 ns/op	       240.6 ns/elem	     44022 steps/op	    4376 B/op	      26 allocs/op
+BenchmarkVMWorkloads/generator-4           	    3078	    391426 ns/op	       195.7 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMWorkloads/empty-4               	  521767	      2334 ns/op	      2334 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/HazelnutParadise/phego/internal/runtime
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkExecutionCall-4   	 2517865	       471.1 ns/op	     384 B/op	       6 allocs/op
+BenchmarkVMDispatch/arith/switch-4         	    5883	    205141 ns/op	     32013 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMDispatch/arith/closures-4       	    3358	    356012 ns/op	     32013 steps/op	    5835 B/op	      87 allocs/op
+BenchmarkVMDispatch/arith/fused-4          	    4285	    279596 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/switch-4        	    3264	    363953 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/closures-4      	    2094	    571213 ns/op	     49211 steps/op	    8101 B/op	     147 allocs/op
+BenchmarkVMDispatch/branch/fused-4         	    2841	    422689 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/concat/switch-4        	   10000	    114716 ns/op	      8015 steps/op	   18926 B/op	     424 allocs/op
+BenchmarkVMDispatch/concat/closures-4      	    7924	    147776 ns/op	      8015 steps/op	   21751 B/op	     504 allocs/op
+BenchmarkVMDispatch/concat/fused-4         	    9453	    124566 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMDispatch/fib/switch-4           	     922	   1290219 ns/op	    108692 steps/op	  123884 B/op	      28 allocs/op
+BenchmarkVMDispatch/fib/closures-4         	     669	   1772475 ns/op	    108692 steps/op	  126376 B/op	     103 allocs/op
+BenchmarkVMDispatch/fib/fused-4            	     928	   1282984 ns/op	    108692 steps/op	  123893 B/op	      28 allocs/op
+BenchmarkVMDispatch/array/switch-4         	    2360	    605388 ns/op	     62023 steps/op	  248196 B/op	     127 allocs/op
+BenchmarkVMDispatch/array/closures-4       	    1377	    862165 ns/op	     62023 steps/op	  252714 B/op	     261 allocs/op
+BenchmarkVMDispatch/array/fused-4          	    1735	    682761 ns/op	     62023 steps/op	  248200 B/op	     127 allocs/op
+BenchmarkVMFrames/arith/slab-4             	    5824	    205287 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMFrames/branch/slab-4            	    3267	    365308 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMFrames/concat/slab-4            	   10000	    114292 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMFrames/fib/slab-4               	     926	   1281731 ns/op	    108692 steps/op	  123893 B/op	      28 allocs/op
+BenchmarkVMFrames/array/slab-4             	    2316	    520015 ns/op	     62023 steps/op	  248201 B/op	     127 allocs/op
+BenchmarkVMLocals/slots-4                  	    4941	    243374 ns/op	   10164 B/op	      17 allocs/op
+BenchmarkVMGenerators/foreach-4            	    3079	    391909 ns/op	       196.0 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMGenerators/yieldfrom-4          	    2790	    428355 ns/op	       214.2 ns/elem	     34036 steps/op	    7313 B/op	      52 allocs/op
+BenchmarkVMGenerators/send-4               	    1812	    658699 ns/op	       329.3 ns/elem	     48033 steps/op	    6240 B/op	      42 allocs/op
+BenchmarkVMGenerators/array-4              	    4178	    307029 ns/op	       153.5 ns/elem	     30033 steps/op	  248275 B/op	     128 allocs/op
+BenchmarkVMGenerators/empty-4              	  446074	      2333 ns/op	      2333 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+BenchmarkVMWorkloads/arith-4               	   15596	     77040 ns/op	        38.52 ns/elem	     50682 steps/op	    3257 B/op	      13 allocs/op
+BenchmarkVMWorkloads/float-4               	   13902	     85913 ns/op	        42.96 ns/elem	     48017 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMWorkloads/concat-4              	    1212	    979925 ns/op	       490.0 ns/elem	     68024 steps/op	   71315 B/op	    5923 allocs/op
+BenchmarkVMWorkloads/array_rw-4            	    3357	    358114 ns/op	       179.1 ns/elem	     50029 steps/op	  248206 B/op	     127 allocs/op
+BenchmarkVMWorkloads/array_assoc-4         	    1508	    797901 ns/op	       399.0 ns/elem	     62076 steps/op	    6129 B/op	      32 allocs/op
+BenchmarkVMWorkloads/array_foreach-4       	    3992	    312405 ns/op	       156.2 ns/elem	     30033 steps/op	  248278 B/op	     128 allocs/op
+BenchmarkVMWorkloads/call-4                	    4953	    243462 ns/op	       121.7 ns/elem	     42015 steps/op	    3448 B/op	      15 allocs/op
+BenchmarkVMWorkloads/recursion-4           	    2222	    539725 ns/op	       104.5 ns/elem	     67172 steps/op	   15258 B/op	      19 allocs/op
+BenchmarkVMWorkloads/method-4              	    1809	    660962 ns/op	       330.5 ns/elem	     68030 steps/op	    8065 B/op	      64 allocs/op
+BenchmarkVMWorkloads/closure-4             	    2458	    482997 ns/op	       241.5 ns/elem	     44022 steps/op	    4376 B/op	      26 allocs/op
+BenchmarkVMWorkloads/generator-4           	    3026	    393037 ns/op	       196.5 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMWorkloads/empty-4               	  432020	      2384 ns/op	      2384 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/HazelnutParadise/phego/internal/runtime
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkExecutionCall-4   	 2503868	       474.9 ns/op	     384 B/op	       6 allocs/op
+BenchmarkVMDispatch/arith/switch-4         	    5844	    205979 ns/op	     32013 steps/op	    3257 B/op	      13 allocs/op
+BenchmarkVMDispatch/arith/closures-4       	    3362	    357522 ns/op	     32013 steps/op	    5835 B/op	      87 allocs/op
+BenchmarkVMDispatch/arith/fused-4          	    4225	    280700 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/switch-4        	    3248	    366166 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/closures-4      	    2088	    575512 ns/op	     49211 steps/op	    8101 B/op	     147 allocs/op
+BenchmarkVMDispatch/branch/fused-4         	    2810	    423365 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/concat/switch-4        	   10000	    114953 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMDispatch/concat/closures-4      	    7953	    148357 ns/op	      8015 steps/op	   21751 B/op	     504 allocs/op
+BenchmarkVMDispatch/concat/fused-4         	    9486	    124123 ns/op	      8015 steps/op	   18925 B/op	     424 allocs/op
+BenchmarkVMDispatch/fib/switch-4           	     926	   1281407 ns/op	    108692 steps/op	  123884 B/op	      28 allocs/op
+BenchmarkVMDispatch/fib/closures-4         	     670	   1778001 ns/op	    108692 steps/op	  126376 B/op	     103 allocs/op
+BenchmarkVMDispatch/fib/fused-4            	     909	   1287160 ns/op	    108692 steps/op	  123884 B/op	      28 allocs/op
+BenchmarkVMDispatch/array/switch-4         	    2300	    510683 ns/op	     62023 steps/op	  248200 B/op	     127 allocs/op
+BenchmarkVMDispatch/array/closures-4       	    1383	    855621 ns/op	     62023 steps/op	  252714 B/op	     261 allocs/op
+BenchmarkVMDispatch/array/fused-4          	    1761	    679992 ns/op	     62023 steps/op	  248200 B/op	     127 allocs/op
+BenchmarkVMFrames/arith/slab-4             	    5623	    205028 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMFrames/branch/slab-4            	    3273	    365087 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMFrames/concat/slab-4            	   10000	    115233 ns/op	      8015 steps/op	   18925 B/op	     424 allocs/op
+BenchmarkVMFrames/fib/slab-4               	     896	   1327074 ns/op	    108692 steps/op	  123884 B/op	      28 allocs/op
+BenchmarkVMFrames/array/slab-4             	    2314	    516953 ns/op	     62023 steps/op	  248196 B/op	     127 allocs/op
+BenchmarkVMLocals/slots-4                  	    4890	    244117 ns/op	   10162 B/op	      17 allocs/op
+BenchmarkVMGenerators/foreach-4            	    3074	    389987 ns/op	       195.0 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMGenerators/yieldfrom-4          	    2802	    425426 ns/op	       212.7 ns/elem	     34036 steps/op	    7313 B/op	      52 allocs/op
+BenchmarkVMGenerators/send-4               	    1831	    654884 ns/op	       327.4 ns/elem	     48033 steps/op	    6245 B/op	      42 allocs/op
+BenchmarkVMGenerators/array-4              	    4174	    305134 ns/op	       152.6 ns/elem	     30033 steps/op	  248275 B/op	     128 allocs/op
+BenchmarkVMGenerators/empty-4              	  451701	      2301 ns/op	      2301 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+BenchmarkVMWorkloads/arith-4               	   15614	     76584 ns/op	        38.29 ns/elem	     50682 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMWorkloads/float-4               	   14066	     85240 ns/op	        42.62 ns/elem	     48017 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMWorkloads/concat-4              	    1221	    969646 ns/op	       484.8 ns/elem	     68024 steps/op	   71315 B/op	    5923 allocs/op
+BenchmarkVMWorkloads/array_rw-4            	    3435	    353113 ns/op	       176.6 ns/elem	     50029 steps/op	  248206 B/op	     127 allocs/op
+BenchmarkVMWorkloads/array_assoc-4         	    1515	    793604 ns/op	       396.8 ns/elem	     62076 steps/op	    6129 B/op	      32 allocs/op
+BenchmarkVMWorkloads/array_foreach-4       	    4076	    305127 ns/op	       152.6 ns/elem	     30033 steps/op	  248279 B/op	     128 allocs/op
+BenchmarkVMWorkloads/call-4                	    5011	    238828 ns/op	       119.4 ns/elem	     42015 steps/op	    3448 B/op	      15 allocs/op
+BenchmarkVMWorkloads/recursion-4           	    2239	    534621 ns/op	       103.5 ns/elem	     67172 steps/op	   15258 B/op	      19 allocs/op
+BenchmarkVMWorkloads/method-4              	    1831	    658190 ns/op	       329.1 ns/elem	     68030 steps/op	    8065 B/op	      64 allocs/op
+BenchmarkVMWorkloads/closure-4             	    2482	    480119 ns/op	       240.1 ns/elem	     44022 steps/op	    4376 B/op	      26 allocs/op
+BenchmarkVMWorkloads/generator-4           	    3068	    390366 ns/op	       195.2 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMWorkloads/empty-4               	  524907	      2306 ns/op	      2306 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/HazelnutParadise/phego/internal/runtime
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkExecutionCall-4   	 2539600	       489.6 ns/op	     384 B/op	       6 allocs/op
+BenchmarkVMDispatch/arith/switch-4         	    5901	    205183 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/arith/closures-4       	    3370	    354933 ns/op	     32013 steps/op	    5833 B/op	      87 allocs/op
+BenchmarkVMDispatch/arith/fused-4          	    4292	    279247 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/switch-4        	    3282	    365057 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/closures-4      	    2083	    570578 ns/op	     49211 steps/op	    8101 B/op	     147 allocs/op
+BenchmarkVMDispatch/branch/fused-4         	    2838	    421586 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/concat/switch-4        	   10000	    114278 ns/op	      8015 steps/op	   18923 B/op	     424 allocs/op
+BenchmarkVMDispatch/concat/closures-4      	    8040	    147301 ns/op	      8015 steps/op	   21750 B/op	     504 allocs/op
+BenchmarkVMDispatch/concat/fused-4         	    9520	    123827 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMDispatch/fib/switch-4           	     928	   1279340 ns/op	    108692 steps/op	  123893 B/op	      28 allocs/op
+BenchmarkVMDispatch/fib/closures-4         	     672	   1773415 ns/op	    108692 steps/op	  126377 B/op	     103 allocs/op
+BenchmarkVMDispatch/fib/fused-4            	     926	   1273218 ns/op	    108692 steps/op	  123894 B/op	      28 allocs/op
+BenchmarkVMDispatch/array/switch-4         	    2346	    508735 ns/op	     62023 steps/op	  248195 B/op	     127 allocs/op
+BenchmarkVMDispatch/array/closures-4       	    1381	    863681 ns/op	     62023 steps/op	  252713 B/op	     261 allocs/op
+BenchmarkVMDispatch/array/fused-4          	    1746	    681390 ns/op	     62023 steps/op	  248201 B/op	     127 allocs/op
+BenchmarkVMFrames/arith/slab-4             	    5844	    205642 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMFrames/branch/slab-4            	    3256	    365930 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMFrames/concat/slab-4            	   10000	    115139 ns/op	      8015 steps/op	   18925 B/op	     424 allocs/op
+BenchmarkVMFrames/fib/slab-4               	     927	   1294142 ns/op	    108692 steps/op	  123892 B/op	      28 allocs/op
+BenchmarkVMFrames/array/slab-4             	    2286	    511096 ns/op	     62023 steps/op	  248196 B/op	     127 allocs/op
+BenchmarkVMLocals/slots-4                  	    4948	    242855 ns/op	   10162 B/op	      17 allocs/op
+BenchmarkVMGenerators/foreach-4            	    3061	    391028 ns/op	       195.5 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMGenerators/yieldfrom-4          	    2806	    426543 ns/op	       213.3 ns/elem	     34036 steps/op	    7313 B/op	      52 allocs/op
+BenchmarkVMGenerators/send-4               	    1822	    655593 ns/op	       327.8 ns/elem	     48033 steps/op	    6240 B/op	      42 allocs/op
+BenchmarkVMGenerators/array-4              	    4077	    309847 ns/op	       154.9 ns/elem	     30033 steps/op	  248274 B/op	     128 allocs/op
+BenchmarkVMGenerators/empty-4              	  433504	      2310 ns/op	      2310 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+BenchmarkVMWorkloads/arith-4               	   15618	     76804 ns/op	        38.40 ns/elem	     50682 steps/op	    3257 B/op	      13 allocs/op
+BenchmarkVMWorkloads/float-4               	   13950	     85383 ns/op	        42.69 ns/elem	     48017 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMWorkloads/concat-4              	    1215	    975436 ns/op	       487.7 ns/elem	     68024 steps/op	   71315 B/op	    5923 allocs/op
+BenchmarkVMWorkloads/array_rw-4            	    3372	    359181 ns/op	       179.6 ns/elem	     50029 steps/op	  248206 B/op	     127 allocs/op
+BenchmarkVMWorkloads/array_assoc-4         	    1502	    796643 ns/op	       398.3 ns/elem	     62076 steps/op	    6128 B/op	      32 allocs/op
+BenchmarkVMWorkloads/array_foreach-4       	    4038	    305841 ns/op	       152.9 ns/elem	     30033 steps/op	  248274 B/op	     128 allocs/op
+BenchmarkVMWorkloads/call-4                	    4962	    242603 ns/op	       121.3 ns/elem	     42015 steps/op	    3448 B/op	      15 allocs/op
+BenchmarkVMWorkloads/recursion-4           	    2228	    537023 ns/op	       103.9 ns/elem	     67172 steps/op	   15258 B/op	      19 allocs/op
+BenchmarkVMWorkloads/method-4              	    1822	    659125 ns/op	       329.6 ns/elem	     68030 steps/op	    8065 B/op	      64 allocs/op
+BenchmarkVMWorkloads/closure-4             	    2496	    480742 ns/op	       240.4 ns/elem	     44022 steps/op	    4376 B/op	      26 allocs/op
+BenchmarkVMWorkloads/generator-4           	    3062	    391143 ns/op	       195.6 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMWorkloads/empty-4               	  438811	      2308 ns/op	      2308 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/HazelnutParadise/phego/internal/runtime
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkExecutionCall-4   	 2485393	       474.7 ns/op	     384 B/op	       6 allocs/op
+BenchmarkVMDispatch/arith/switch-4         	    5806	    204879 ns/op	     32013 steps/op	    3257 B/op	      13 allocs/op
+BenchmarkVMDispatch/arith/closures-4       	    3331	    358122 ns/op	     32013 steps/op	    5833 B/op	      87 allocs/op
+BenchmarkVMDispatch/arith/fused-4          	    4263	    279341 ns/op	     32013 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/switch-4        	    3266	    364672 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/closures-4      	    2076	    573808 ns/op	     49211 steps/op	    8097 B/op	     147 allocs/op
+BenchmarkVMDispatch/branch/fused-4         	    2760	    422519 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/concat/switch-4        	   10000	    115398 ns/op	      8015 steps/op	   18926 B/op	     424 allocs/op
+BenchmarkVMDispatch/concat/closures-4      	    7911	    148999 ns/op	      8015 steps/op	   21750 B/op	     504 allocs/op
+BenchmarkVMDispatch/concat/fused-4         	    9547	    125652 ns/op	      8015 steps/op	   18925 B/op	     424 allocs/op
+BenchmarkVMDispatch/fib/switch-4           	     915	   1290018 ns/op	    108692 steps/op	  123893 B/op	      28 allocs/op
+BenchmarkVMDispatch/fib/closures-4         	     673	   1777307 ns/op	    108692 steps/op	  126376 B/op	     103 allocs/op
+BenchmarkVMDispatch/fib/fused-4            	     925	   1282711 ns/op	    108692 steps/op	  123892 B/op	      28 allocs/op
+BenchmarkVMDispatch/array/switch-4         	    2280	    519273 ns/op	     62023 steps/op	  248199 B/op	     127 allocs/op
+BenchmarkVMDispatch/array/closures-4       	    1354	    884462 ns/op	     62023 steps/op	  252714 B/op	     261 allocs/op
+BenchmarkVMDispatch/array/fused-4          	    1698	    698049 ns/op	     62023 steps/op	  248200 B/op	     127 allocs/op
+BenchmarkVMFrames/arith/slab-4             	    5793	    206353 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMFrames/branch/slab-4            	    3222	    367009 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMFrames/concat/slab-4            	   10000	    115541 ns/op	      8015 steps/op	   18925 B/op	     424 allocs/op
+BenchmarkVMFrames/fib/slab-4               	     918	   1297130 ns/op	    108692 steps/op	  123893 B/op	      28 allocs/op
+BenchmarkVMFrames/array/slab-4             	    2314	    519070 ns/op	     62023 steps/op	  248196 B/op	     127 allocs/op
+BenchmarkVMLocals/slots-4                  	    4880	    244156 ns/op	   10163 B/op	      17 allocs/op
+BenchmarkVMGenerators/foreach-4            	    3026	    392707 ns/op	       196.4 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMGenerators/yieldfrom-4          	    2787	    426566 ns/op	       213.3 ns/elem	     34036 steps/op	    7313 B/op	      52 allocs/op
+BenchmarkVMGenerators/send-4               	    1825	    654154 ns/op	       327.1 ns/elem	     48033 steps/op	    6240 B/op	      42 allocs/op
+BenchmarkVMGenerators/array-4              	    4087	    311792 ns/op	       155.9 ns/elem	     30033 steps/op	  248274 B/op	     128 allocs/op
+BenchmarkVMGenerators/empty-4              	  441016	      2361 ns/op	      2361 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+BenchmarkVMWorkloads/arith-4               	   15678	     76459 ns/op	        38.23 ns/elem	     50682 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMWorkloads/float-4               	   14070	     85084 ns/op	        42.54 ns/elem	     48017 steps/op	    3257 B/op	      13 allocs/op
+BenchmarkVMWorkloads/concat-4              	    1225	    972247 ns/op	       486.1 ns/elem	     68024 steps/op	   71315 B/op	    5923 allocs/op
+BenchmarkVMWorkloads/array_rw-4            	    3435	    356687 ns/op	       178.3 ns/elem	     50029 steps/op	  248205 B/op	     127 allocs/op
+BenchmarkVMWorkloads/array_assoc-4         	    1514	    796011 ns/op	       398.0 ns/elem	     62076 steps/op	    6129 B/op	      32 allocs/op
+BenchmarkVMWorkloads/array_foreach-4       	    3948	    310907 ns/op	       155.5 ns/elem	     30033 steps/op	  248273 B/op	     128 allocs/op
+BenchmarkVMWorkloads/call-4                	    4736	    243296 ns/op	       121.6 ns/elem	     42015 steps/op	    3448 B/op	      15 allocs/op
+BenchmarkVMWorkloads/recursion-4           	    2218	    537738 ns/op	       104.1 ns/elem	     67172 steps/op	   15258 B/op	      19 allocs/op
+BenchmarkVMWorkloads/method-4              	    1801	    661771 ns/op	       330.9 ns/elem	     68030 steps/op	    8065 B/op	      64 allocs/op
+BenchmarkVMWorkloads/closure-4             	    2472	    480997 ns/op	       240.5 ns/elem	     44022 steps/op	    4376 B/op	      26 allocs/op
+BenchmarkVMWorkloads/generator-4           	    3044	    392232 ns/op	       196.1 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMWorkloads/empty-4               	  451092	      2341 ns/op	      2341 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/HazelnutParadise/phego/internal/runtime
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkExecutionCall-4   	 2512928	       474.0 ns/op	     384 B/op	       6 allocs/op
+BenchmarkVMDispatch/arith/switch-4         	    5844	    206141 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/arith/closures-4       	    3308	    358478 ns/op	     32013 steps/op	    5835 B/op	      87 allocs/op
+BenchmarkVMDispatch/arith/fused-4          	    4246	    281174 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/switch-4        	    3238	    366462 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/closures-4      	    2071	    576536 ns/op	     49211 steps/op	    8101 B/op	     147 allocs/op
+BenchmarkVMDispatch/branch/fused-4         	    2803	    423655 ns/op	     49211 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMDispatch/concat/switch-4        	   10000	    115363 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMDispatch/concat/closures-4      	    7917	    148271 ns/op	      8015 steps/op	   21751 B/op	     504 allocs/op
+BenchmarkVMDispatch/concat/fused-4         	    9613	    124103 ns/op	      8015 steps/op	   18925 B/op	     424 allocs/op
+BenchmarkVMDispatch/fib/switch-4           	     925	   1290144 ns/op	    108692 steps/op	  123884 B/op	      28 allocs/op
+BenchmarkVMDispatch/fib/closures-4         	     674	   1766586 ns/op	    108692 steps/op	  126364 B/op	     103 allocs/op
+BenchmarkVMDispatch/fib/fused-4            	     930	   1284517 ns/op	    108692 steps/op	  123893 B/op	      28 allocs/op
+BenchmarkVMDispatch/array/switch-4         	    2298	    522586 ns/op	     62023 steps/op	  248200 B/op	     127 allocs/op
+BenchmarkVMDispatch/array/closures-4       	    1350	    869959 ns/op	     62023 steps/op	  252714 B/op	     261 allocs/op
+BenchmarkVMDispatch/array/fused-4          	    1704	    693141 ns/op	     62023 steps/op	  248200 B/op	     127 allocs/op
+BenchmarkVMFrames/arith/slab-4             	    5782	    205365 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMFrames/branch/slab-4            	    3234	    365318 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMFrames/concat/slab-4            	   10000	    115264 ns/op	      8015 steps/op	   18926 B/op	     424 allocs/op
+BenchmarkVMFrames/fib/slab-4               	     920	   1293274 ns/op	    108692 steps/op	  123884 B/op	      28 allocs/op
+BenchmarkVMFrames/array/slab-4             	    2283	    516249 ns/op	     62023 steps/op	  248200 B/op	     127 allocs/op
+BenchmarkVMLocals/slots-4                  	    4921	    243817 ns/op	   10164 B/op	      17 allocs/op
+BenchmarkVMGenerators/foreach-4            	    3033	    390853 ns/op	       195.4 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMGenerators/yieldfrom-4          	    2799	    427723 ns/op	       213.9 ns/elem	     34036 steps/op	    7313 B/op	      52 allocs/op
+BenchmarkVMGenerators/send-4               	    1827	    660250 ns/op	       330.1 ns/elem	     48033 steps/op	    6240 B/op	      42 allocs/op
+BenchmarkVMGenerators/array-4              	    4138	    309393 ns/op	       154.7 ns/elem	     30033 steps/op	  248276 B/op	     128 allocs/op
+BenchmarkVMGenerators/empty-4              	  517212	      2356 ns/op	      2356 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+BenchmarkVMWorkloads/arith-4               	   15612	     76769 ns/op	        38.38 ns/elem	     50682 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMWorkloads/float-4               	   14001	     85541 ns/op	        42.77 ns/elem	     48017 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMWorkloads/concat-4              	    1143	    978110 ns/op	       489.1 ns/elem	     68024 steps/op	   71315 B/op	    5923 allocs/op
+BenchmarkVMWorkloads/array_rw-4            	    3388	    360992 ns/op	       180.5 ns/elem	     50029 steps/op	  248206 B/op	     127 allocs/op
+BenchmarkVMWorkloads/array_assoc-4         	    1500	    796539 ns/op	       398.3 ns/elem	     62076 steps/op	    6128 B/op	      32 allocs/op
+BenchmarkVMWorkloads/array_foreach-4       	    4004	    310917 ns/op	       155.5 ns/elem	     30033 steps/op	  248276 B/op	     128 allocs/op
+BenchmarkVMWorkloads/call-4                	    4954	    241658 ns/op	       120.8 ns/elem	     42015 steps/op	    3448 B/op	      15 allocs/op
+BenchmarkVMWorkloads/recursion-4           	    2212	    537760 ns/op	       104.1 ns/elem	     67172 steps/op	   15258 B/op	      19 allocs/op
+BenchmarkVMWorkloads/method-4              	    1822	    657628 ns/op	       328.8 ns/elem	     68030 steps/op	    8065 B/op	      64 allocs/op
+BenchmarkVMWorkloads/closure-4             	    2486	    480551 ns/op	       240.3 ns/elem	     44022 steps/op	    4376 B/op	      26 allocs/op
+BenchmarkVMWorkloads/generator-4           	    3058	    391442 ns/op	       195.7 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMWorkloads/empty-4               	  515047	      2325 ns/op	      2325 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/HazelnutParadise/phego/internal/runtime
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkExecutionCall-4   	 2516782	       471.6 ns/op	     384 B/op	       6 allocs/op
+BenchmarkVMDispatch/arith/switch-4         	    5830	    205839 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/arith/closures-4       	    3376	    355991 ns/op	     32013 steps/op	    5835 B/op	      87 allocs/op
+BenchmarkVMDispatch/arith/fused-4          	    4249	    279763 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/switch-4        	    3276	    365235 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/closures-4      	    2088	    570961 ns/op	     49211 steps/op	    8097 B/op	     147 allocs/op
+BenchmarkVMDispatch/branch/fused-4         	    2798	    422239 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/concat/switch-4        	   10000	    114477 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMDispatch/concat/closures-4      	    8030	    147834 ns/op	      8015 steps/op	   21752 B/op	     504 allocs/op
+BenchmarkVMDispatch/concat/fused-4         	    9487	    123804 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMDispatch/fib/switch-4           	     934	   1278238 ns/op	    108692 steps/op	  123892 B/op	      28 allocs/op
+BenchmarkVMDispatch/fib/closures-4         	     676	   1778520 ns/op	    108692 steps/op	  126376 B/op	     103 allocs/op
+BenchmarkVMDispatch/fib/fused-4            	     926	   1281089 ns/op	    108692 steps/op	  123894 B/op	      28 allocs/op
+BenchmarkVMDispatch/array/switch-4         	    2322	    516567 ns/op	     62023 steps/op	  248200 B/op	     127 allocs/op
+BenchmarkVMDispatch/array/closures-4       	    1382	    868783 ns/op	     62023 steps/op	  252714 B/op	     261 allocs/op
+BenchmarkVMDispatch/array/fused-4          	    1725	    685763 ns/op	     62023 steps/op	  248200 B/op	     127 allocs/op
+BenchmarkVMFrames/arith/slab-4             	    5811	    204616 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMFrames/branch/slab-4            	    3260	    365709 ns/op	     49211 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMFrames/concat/slab-4            	   10000	    114640 ns/op	      8015 steps/op	   18925 B/op	     424 allocs/op
+BenchmarkVMFrames/fib/slab-4               	     926	   1287180 ns/op	    108692 steps/op	  123894 B/op	      28 allocs/op
+BenchmarkVMFrames/array/slab-4             	    2312	    512349 ns/op	     62023 steps/op	  248199 B/op	     127 allocs/op
+BenchmarkVMLocals/slots-4                  	    4918	    241985 ns/op	   10164 B/op	      17 allocs/op
+BenchmarkVMGenerators/foreach-4            	    3061	    391072 ns/op	       195.5 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMGenerators/yieldfrom-4          	    2814	    428102 ns/op	       214.1 ns/elem	     34036 steps/op	    7313 B/op	      52 allocs/op
+BenchmarkVMGenerators/send-4               	    1828	    656717 ns/op	       328.4 ns/elem	     48033 steps/op	    6241 B/op	      42 allocs/op
+BenchmarkVMGenerators/array-4              	    4131	    309343 ns/op	       154.7 ns/elem	     30033 steps/op	  248276 B/op	     128 allocs/op
+BenchmarkVMGenerators/empty-4              	  441610	      2296 ns/op	      2296 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+BenchmarkVMWorkloads/arith-4               	   15604	     76849 ns/op	        38.42 ns/elem	     50682 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMWorkloads/float-4               	   14012	     85731 ns/op	        42.87 ns/elem	     48017 steps/op	    3257 B/op	      13 allocs/op
+BenchmarkVMWorkloads/concat-4              	    1224	    973834 ns/op	       486.9 ns/elem	     68024 steps/op	   71315 B/op	    5923 allocs/op
+BenchmarkVMWorkloads/array_rw-4            	    3529	    354999 ns/op	       177.5 ns/elem	     50029 steps/op	  248206 B/op	     127 allocs/op
+BenchmarkVMWorkloads/array_assoc-4         	    1508	    797299 ns/op	       398.6 ns/elem	     62076 steps/op	    6129 B/op	      32 allocs/op
+BenchmarkVMWorkloads/array_foreach-4       	    3976	    305335 ns/op	       152.7 ns/elem	     30033 steps/op	  248273 B/op	     128 allocs/op
+BenchmarkVMWorkloads/call-4                	    5006	    241097 ns/op	       120.5 ns/elem	     42015 steps/op	    3448 B/op	      15 allocs/op
+BenchmarkVMWorkloads/recursion-4           	    2223	    536616 ns/op	       103.9 ns/elem	     67172 steps/op	   15258 B/op	      19 allocs/op
+BenchmarkVMWorkloads/method-4              	    1809	    658528 ns/op	       329.3 ns/elem	     68030 steps/op	    8065 B/op	      64 allocs/op
+BenchmarkVMWorkloads/closure-4             	    2491	    480420 ns/op	       240.2 ns/elem	     44022 steps/op	    4376 B/op	      26 allocs/op
+BenchmarkVMWorkloads/generator-4           	    3070	    390981 ns/op	       195.5 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMWorkloads/empty-4               	  526143	      2330 ns/op	      2330 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/HazelnutParadise/phego/internal/runtime
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkExecutionCall-4   	 2508938	       473.4 ns/op	     384 B/op	       6 allocs/op
+BenchmarkVMDispatch/arith/switch-4         	    5820	    205727 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/arith/closures-4       	    3331	    356579 ns/op	     32013 steps/op	    5835 B/op	      87 allocs/op
+BenchmarkVMDispatch/arith/fused-4          	    4208	    280902 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/switch-4        	    3271	    397449 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/closures-4      	    2078	    572014 ns/op	     49211 steps/op	    8101 B/op	     147 allocs/op
+BenchmarkVMDispatch/branch/fused-4         	    2845	    421293 ns/op	     49211 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMDispatch/concat/switch-4        	   10000	    114562 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMDispatch/concat/closures-4      	    8000	    147931 ns/op	      8015 steps/op	   21749 B/op	     504 allocs/op
+BenchmarkVMDispatch/concat/fused-4         	    9253	    124599 ns/op	      8015 steps/op	   18925 B/op	     424 allocs/op
+BenchmarkVMDispatch/fib/switch-4           	     930	   1274578 ns/op	    108692 steps/op	  123892 B/op	      28 allocs/op
+BenchmarkVMDispatch/fib/closures-4         	     678	   1789899 ns/op	    108692 steps/op	  126376 B/op	     103 allocs/op
+BenchmarkVMDispatch/fib/fused-4            	     924	   1285631 ns/op	    108692 steps/op	  123892 B/op	      28 allocs/op
+BenchmarkVMDispatch/array/switch-4         	    2316	    514783 ns/op	     62023 steps/op	  248199 B/op	     127 allocs/op
+BenchmarkVMDispatch/array/closures-4       	    1384	    856426 ns/op	     62023 steps/op	  252708 B/op	     261 allocs/op
+BenchmarkVMDispatch/array/fused-4          	    1744	    680370 ns/op	     62023 steps/op	  248201 B/op	     127 allocs/op
+BenchmarkVMFrames/arith/slab-4             	    5877	    204590 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMFrames/branch/slab-4            	    3277	    364510 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMFrames/concat/slab-4            	   10000	    114804 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMFrames/fib/slab-4               	     926	   1280225 ns/op	    108692 steps/op	  123892 B/op	      28 allocs/op
+BenchmarkVMFrames/array/slab-4             	    2319	    508061 ns/op	     62023 steps/op	  248196 B/op	     127 allocs/op
+BenchmarkVMLocals/slots-4                  	    4942	    242106 ns/op	   10164 B/op	      17 allocs/op
+BenchmarkVMGenerators/foreach-4            	    3061	    390552 ns/op	       195.3 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMGenerators/yieldfrom-4          	    2812	    426730 ns/op	       213.4 ns/elem	     34036 steps/op	    7313 B/op	      52 allocs/op
+BenchmarkVMGenerators/send-4               	    1819	    659789 ns/op	       329.9 ns/elem	     48033 steps/op	    6241 B/op	      42 allocs/op
+BenchmarkVMGenerators/array-4              	    4086	    307426 ns/op	       153.7 ns/elem	     30033 steps/op	  248275 B/op	     128 allocs/op
+BenchmarkVMGenerators/empty-4              	  435456	      2336 ns/op	      2336 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+BenchmarkVMWorkloads/arith-4               	   15621	     76817 ns/op	        38.41 ns/elem	     50682 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMWorkloads/float-4               	   13975	     85958 ns/op	        42.98 ns/elem	     48017 steps/op	    3257 B/op	      13 allocs/op
+BenchmarkVMWorkloads/concat-4              	    1214	    978438 ns/op	       489.2 ns/elem	     68024 steps/op	   71315 B/op	    5923 allocs/op
+BenchmarkVMWorkloads/array_rw-4            	    3372	    356690 ns/op	       178.3 ns/elem	     50029 steps/op	  248208 B/op	     127 allocs/op
+BenchmarkVMWorkloads/array_assoc-4         	    1498	    797227 ns/op	       398.6 ns/elem	     62076 steps/op	    6129 B/op	      32 allocs/op
+BenchmarkVMWorkloads/array_foreach-4       	    3951	    310782 ns/op	       155.4 ns/elem	     30033 steps/op	  248273 B/op	     128 allocs/op
+BenchmarkVMWorkloads/call-4                	    4947	    241636 ns/op	       120.8 ns/elem	     42015 steps/op	    3448 B/op	      15 allocs/op
+BenchmarkVMWorkloads/recursion-4           	    2196	    539754 ns/op	       104.5 ns/elem	     67172 steps/op	   15258 B/op	      19 allocs/op
+BenchmarkVMWorkloads/method-4              	    1809	    660371 ns/op	       330.2 ns/elem	     68030 steps/op	    8065 B/op	      64 allocs/op
+BenchmarkVMWorkloads/closure-4             	    2466	    480401 ns/op	       240.2 ns/elem	     44022 steps/op	    4379 B/op	      26 allocs/op
+BenchmarkVMWorkloads/generator-4           	    3024	    389964 ns/op	       195.0 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMWorkloads/empty-4               	  439407	      2302 ns/op	      2302 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/HazelnutParadise/phego/internal/runtime
+cpu: Intel(R) Xeon(R) 6975P-C
+BenchmarkExecutionCall-4   	 2513230	       472.7 ns/op	     384 B/op	       6 allocs/op
+BenchmarkVMDispatch/arith/switch-4         	    5869	    205413 ns/op	     32013 steps/op	    3257 B/op	      13 allocs/op
+BenchmarkVMDispatch/arith/closures-4       	    3348	    354887 ns/op	     32013 steps/op	    5835 B/op	      87 allocs/op
+BenchmarkVMDispatch/arith/fused-4          	    4306	    279139 ns/op	     32013 steps/op	    3258 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/switch-4        	    3292	    364553 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/branch/closures-4      	    2092	    574515 ns/op	     49211 steps/op	    8101 B/op	     147 allocs/op
+BenchmarkVMDispatch/branch/fused-4         	    2839	    423839 ns/op	     49211 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMDispatch/concat/switch-4        	   10000	    115048 ns/op	      8015 steps/op	   18925 B/op	     424 allocs/op
+BenchmarkVMDispatch/concat/closures-4      	    8047	    148624 ns/op	      8015 steps/op	   21751 B/op	     504 allocs/op
+BenchmarkVMDispatch/concat/fused-4         	    9630	    124007 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMDispatch/fib/switch-4           	     927	   1288131 ns/op	    108692 steps/op	  123892 B/op	      28 allocs/op
+BenchmarkVMDispatch/fib/closures-4         	     672	   1776792 ns/op	    108692 steps/op	  126363 B/op	     103 allocs/op
+BenchmarkVMDispatch/fib/fused-4            	     921	   1281887 ns/op	    108692 steps/op	  123893 B/op	      28 allocs/op
+BenchmarkVMDispatch/array/switch-4         	    2274	    515349 ns/op	     62023 steps/op	  248200 B/op	     127 allocs/op
+BenchmarkVMDispatch/array/closures-4       	    1396	    866350 ns/op	     62023 steps/op	  252713 B/op	     261 allocs/op
+BenchmarkVMDispatch/array/fused-4          	    1752	    688574 ns/op	     62023 steps/op	  248200 B/op	     127 allocs/op
+BenchmarkVMFrames/arith/slab-4             	    5836	    205260 ns/op	     32013 steps/op	    3259 B/op	      13 allocs/op
+BenchmarkVMFrames/branch/slab-4            	    3258	    364609 ns/op	     49211 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMFrames/concat/slab-4            	   10000	    114086 ns/op	      8015 steps/op	   18924 B/op	     424 allocs/op
+BenchmarkVMFrames/fib/slab-4               	     932	   1274772 ns/op	    108692 steps/op	  123892 B/op	      28 allocs/op
+BenchmarkVMFrames/array/slab-4             	    2336	    506348 ns/op	     62023 steps/op	  248196 B/op	     127 allocs/op
+BenchmarkVMLocals/slots-4                  	    4962	    240591 ns/op	   10163 B/op	      17 allocs/op
+BenchmarkVMGenerators/foreach-4            	    3085	    389360 ns/op	       194.7 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMGenerators/yieldfrom-4          	    2812	    424924 ns/op	       212.5 ns/elem	     34036 steps/op	    7313 B/op	      52 allocs/op
+BenchmarkVMGenerators/send-4               	    1832	    653451 ns/op	       326.7 ns/elem	     48033 steps/op	    6240 B/op	      42 allocs/op
+BenchmarkVMGenerators/array-4              	    4245	    306871 ns/op	       153.4 ns/elem	     30033 steps/op	  248279 B/op	     128 allocs/op
+BenchmarkVMGenerators/empty-4              	  442614	      2299 ns/op	      2299 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+BenchmarkVMWorkloads/arith-4               	   15753	     76217 ns/op	        38.11 ns/elem	     50682 steps/op	    3257 B/op	      13 allocs/op
+BenchmarkVMWorkloads/float-4               	   14067	     84934 ns/op	        42.47 ns/elem	     48017 steps/op	    3256 B/op	      13 allocs/op
+BenchmarkVMWorkloads/concat-4              	    1225	    968121 ns/op	       484.1 ns/elem	     68024 steps/op	   71315 B/op	    5923 allocs/op
+BenchmarkVMWorkloads/array_rw-4            	    3410	    352687 ns/op	       176.3 ns/elem	     50029 steps/op	  248206 B/op	     127 allocs/op
+BenchmarkVMWorkloads/array_assoc-4         	    1510	    794600 ns/op	       397.3 ns/elem	     62076 steps/op	    6129 B/op	      32 allocs/op
+BenchmarkVMWorkloads/array_foreach-4       	    4146	    305250 ns/op	       152.6 ns/elem	     30033 steps/op	  248275 B/op	     128 allocs/op
+BenchmarkVMWorkloads/call-4                	    4904	    239870 ns/op	       119.9 ns/elem	     42015 steps/op	    3448 B/op	      15 allocs/op
+BenchmarkVMWorkloads/recursion-4           	    2244	    533783 ns/op	       103.3 ns/elem	     67172 steps/op	   15258 B/op	      19 allocs/op
+BenchmarkVMWorkloads/method-4              	    1826	    654364 ns/op	       327.2 ns/elem	     68030 steps/op	    8065 B/op	      64 allocs/op
+BenchmarkVMWorkloads/closure-4             	    2494	    479168 ns/op	       239.6 ns/elem	     44022 steps/op	    4376 B/op	      26 allocs/op
+BenchmarkVMWorkloads/generator-4           	    3054	    390902 ns/op	       195.5 ns/elem	     34028 steps/op	    6001 B/op	      42 allocs/op
+BenchmarkVMWorkloads/empty-4               	  528050	      2305 ns/op	      2305 ns/elem	         4.000 steps/op	    3248 B/op	      12 allocs/op
+PASS
