@@ -127,9 +127,6 @@ type fastLoc struct {
 type fastCheck struct {
 	locs []fastLoc
 	regs []uint32
-	// calls are the fCalls (op.k) the cycle can reach. The entry declines
-	// once this run has turned one of them off (vmState.leafOff).
-	calls []int32
 }
 
 // fastDeclined, when set by a test, is called each time an entry to the
@@ -501,6 +498,14 @@ func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, calls *[]fastCa
 			// runFast (see the opFast case of vmState.loop).
 			entry.a = uint32(op.x) + 1
 		}
+		if op.code == fCall {
+			// The chain leaves an fCall it does not take (vm_leaf.go) on
+			// an operand check, and the loop would then run the plain
+			// Loads and Call at the entry. c tells it to run the quickened
+			// call instead, as it did before batch four: no check of that
+			// call is the one the fCall failed.
+			entry.c = 1
+		}
 		quick[op.pc] = entry
 		entries++
 	}
@@ -572,11 +577,6 @@ func fastEntryChecks(ops []fastOp, comp []int32, locsOf, regsOf [][]uint32, locO
 			number(1, r)
 		}
 	}
-	for j := range ops {
-		if ops[j].code == fCall {
-			number(2, uint32(ops[j].k))
-		}
-	}
 	words := (len(names) + 63) / 64
 	succ := func(i int32) [2]int32 {
 		if ops[i].gen == fExit {
@@ -603,10 +603,6 @@ func fastEntryChecks(ops []fastOp, comp []int32, locsOf, regsOf [][]uint32, locO
 					set[k/64] |= 1 << (k % 64)
 				}
 			}
-			if ops[j].code == fCall {
-				k := bit[[2]uint32{2, uint32(ops[j].k)}]
-				set[k/64] |= 1 << (k % 64)
-			}
 			for _, w := range succ(j) {
 				if w >= 0 && sccOf[w] != c {
 					for x, v := range sets[sccOf[w]] {
@@ -628,13 +624,10 @@ func fastEntryChecks(ops []fastOp, comp []int32, locsOf, regsOf [][]uint32, locO
 			if sets[sccOf[i]][k/64]&(1<<(k%64)) == 0 {
 				continue
 			}
-			switch name[0] {
-			case 0:
+			if name[0] == 0 {
 				ck.locs = append(ck.locs, fastLoc{reg: name[1], want: locOf[name[1]]})
-			case 1:
+			} else {
 				ck.regs = append(ck.regs, name[1])
-			default:
-				ck.calls = append(ck.calls, int32(name[1]))
 			}
 		}
 		slices.SortFunc(ck.locs, func(a, b fastLoc) int { return int(a.reg) - int(b.reg) })
@@ -941,6 +934,11 @@ func (s *vmState) fastOther(win []value, op *fastOp) bool {
 // fastCall runs fCall: the leaf call, or false (reported to leafDeclined)
 // where the plain call has to make it.
 func (s *vmState) fastCall(win []value, op *fastOp) bool {
+	// An fCall this run turned off ends the chain where the Call did
+	// before batch four, without trying the leaf (vm_leaf.go).
+	if m := s.leafMiss; m != nil && m[op.k].off {
+		return false
+	}
 	if s.fastCallLeaf(win, op) {
 		return true
 	}
@@ -1009,11 +1007,6 @@ func numericBinary(op bytecode.BinaryOp, x, y *value) (fr float64, cond bool, ki
 // runFast runs the chain from the fastOp at pc, whose step the loop has
 // charged. See the outcomes above.
 func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
-	// First, while little is live: a run that turned off an fCall of this
-	// cycle runs the loop as it was before batch four (vm_leaf.go).
-	if s.leafMiss != nil && s.leafOff(f.fn, pc) {
-		return pc, fastNone
-	}
 	fn := f.fn
 	nv := fn.nvals
 	// The window: regs with locals right behind them in the same block.

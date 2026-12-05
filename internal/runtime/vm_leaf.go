@@ -73,9 +73,12 @@ const leafTemps = 4
 // an entry to the chain and the checks of fastCallLeaf on every round, on
 // top of the plain call: before batch four such a loop never entered the
 // chain. A run turns the fCall off when leafStreak refusals come each
-// within leafGap steps of the previous one. The entries of every cycle
-// that reaches it then decline (fastNone), so the loop runs as it did
-// before batch four. Refusals that come further apart, as in a loop whose
+// within leafGap steps of the previous one. From then on the fCall ends
+// the chain without trying the leaf, as the Call ended it before batch
+// four, and the rest of the chain keeps its fast path. (Declining the
+// entries of every cycle that reaches it instead cost the loop the fast
+// path of its other operations: run 47533387746 measured that version
+// 9.7% to 12.6% slower than main on such a loop.) Refusals that come further apart, as in a loop whose
 // values are mostly numbers, keep it on. The state belongs to the run's
 // vmState and is never shared.
 type leafMiss struct {
@@ -107,19 +110,6 @@ func (s *vmState) leafRefused(k int64) {
 			leafTurnedOff()
 		}
 	}
-}
-
-// leafOff reports whether this run turned off an fCall that the cycle
-// entered at pc reaches. It is not inlined: runFast keeps one call.
-//
-//go:noinline
-func (s *vmState) leafOff(fn *vmFunction, pc int) bool {
-	for _, k := range fn.fastChecks[fn.quick[pc].b].calls {
-		if s.leafMiss[k].off {
-			return true
-		}
-	}
-	return false
 }
 
 // fastCall is the operand of an fCall: the leaf it calls and the window
@@ -430,4 +420,14 @@ func (s *vmState) fastCallLeaf(win []value, op *fastOp) bool {
 	}
 	win[op.dst] = *at(lf.ret)
 	return true
+}
+
+// plainAt is the instruction the loop runs at the chain entry e (at pc)
+// after the chain left there on an operand check: the plain instruction,
+// or, at an fCall's entry (e.c set by buildFast), the quickened call.
+func (f *vmFrame) plainAt(e *vmInstr, pc int) *vmInstr {
+	if e.c != 0 {
+		return &f.fn.quickBase[pc]
+	}
+	return &f.code[pc]
 }
