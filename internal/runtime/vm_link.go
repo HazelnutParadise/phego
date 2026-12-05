@@ -497,11 +497,3 @@ func (s *vmState) linkConstants(d *vmClassDecl, spec *classSpec) error {
 	}
 	return nil
 }
-
-// vmLayoutPad is an experiment of W-17 stage 9B: it shifts the
-// instruction loop, laid out right after this file's functions, by 32
-// bytes, to test whether the loop's offset within 64 bytes explains the
-// slowdowns measured on one amd64 CPU model.
-//
-//go:noinline
-func vmLayoutPad() int { return 1 }
