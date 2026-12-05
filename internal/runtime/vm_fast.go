@@ -125,6 +125,18 @@ type fastCheck struct {
 	regs []uint32
 }
 
+// fastDeclined, when set by a test, is called each time an entry to the
+// chain fails its checks. Tests set it from sequential tests only.
+var fastDeclined func()
+
+// fastDecline reports a failed entry check at pc.
+func fastDecline(pc int) (int, int) {
+	if fastDeclined != nil {
+		fastDeclined()
+	}
+	return pc, fastNone
+}
+
 // runFast outcomes.
 const (
 	fastNone  = iota // nothing ran: run the quickened instruction at pc
@@ -487,46 +499,91 @@ func (f *vmFunction) buildFast(consts []value) {
 // while an array was built before a foreach, may hold anything inside this
 // loop and is not checked. Index c is the cycle numbered c by
 // fastComponents; cycles with no entry get an empty check.
+//
+// An fExit has no successors here: runFast returns at it. The reachable
+// sets are built once per strongly connected component, in the order
+// Tarjan completes them (every component a component reaches completes
+// before it), as bitsets over the registers the chain uses, so the work is
+// linear in the operations times the words of a set, not one search per
+// cycle.
 func fastEntryChecks(ops []fastOp, comp []int32, locsOf, regsOf [][]uint32, locOf map[uint32]int32) []fastCheck {
 	n := int32(-1)
 	for _, c := range comp {
 		n = max(n, c)
 	}
 	checks := make([]fastCheck, n+1)
+	if n < 0 {
+		return checks
+	}
+	// Dense bit numbers: location registers first, then Value registers.
+	bit := make(map[[2]uint32]int)
+	var names [][2]uint32 // {0 or 1, register}
+	number := func(kind, r uint32) {
+		if _, ok := bit[[2]uint32{kind, r}]; !ok {
+			bit[[2]uint32{kind, r}] = len(names)
+			names = append(names, [2]uint32{kind, r})
+		}
+	}
+	for j := range locsOf {
+		for _, r := range locsOf[j] {
+			number(0, r)
+		}
+		for _, r := range regsOf[j] {
+			number(1, r)
+		}
+	}
+	words := (len(names) + 63) / 64
+	succ := func(i int32) [2]int32 {
+		if ops[i].gen == fExit {
+			return [2]int32{-1, -1}
+		}
+		return [2]int32{ops[i].next, ops[i].alt}
+	}
+	sccOf := make([]int32, len(ops)) // the component's index in sets
+	var sets [][]uint64              // per component, in completion order
+	fastTarjan(len(ops), succ, func(members []int32) {
+		c := int32(len(sets))
+		set := make([]uint64, words)
+		for _, j := range members {
+			sccOf[j] = c
+		}
+		for _, j := range members {
+			if int(j) < len(locsOf) {
+				for _, r := range locsOf[j] {
+					k := bit[[2]uint32{0, r}]
+					set[k/64] |= 1 << (k % 64)
+				}
+				for _, r := range regsOf[j] {
+					k := bit[[2]uint32{1, r}]
+					set[k/64] |= 1 << (k % 64)
+				}
+			}
+			for _, w := range succ(j) {
+				if w >= 0 && sccOf[w] != c {
+					for x, v := range sets[sccOf[w]] {
+						set[x] |= v
+					}
+				}
+			}
+		}
+		sets = append(sets, set)
+	})
 	done := make([]bool, n+1)
-	seen := make([]int32, len(ops)) // the cycle (plus one) that last visited the operation
 	for i, c := range comp {
 		if c < 0 || done[c] {
 			continue
 		}
 		done[c] = true
-		locs, regs := make(map[uint32]bool), make(map[uint32]bool)
-		stack := []int{i}
-		seen[i] = c + 1
-		for len(stack) > 0 {
-			j := stack[len(stack)-1]
-			stack = stack[:len(stack)-1]
-			if j < len(locsOf) {
-				for _, r := range locsOf[j] {
-					locs[r] = true
-				}
-				for _, r := range regsOf[j] {
-					regs[r] = true
-				}
-			}
-			for _, k := range [2]int32{ops[j].next, ops[j].alt} {
-				if k >= 0 && seen[k] != c+1 {
-					seen[k] = c + 1
-					stack = append(stack, int(k))
-				}
-			}
-		}
 		ck := &checks[c]
-		for r := range locs {
-			ck.locs = append(ck.locs, fastLoc{reg: r, want: locOf[r]})
-		}
-		for r := range regs {
-			ck.regs = append(ck.regs, r)
+		for k, name := range names { // names are in first-use order; sorted below
+			if sets[sccOf[i]][k/64]&(1<<(k%64)) == 0 {
+				continue
+			}
+			if name[0] == 0 {
+				ck.locs = append(ck.locs, fastLoc{reg: name[1], want: locOf[name[1]]})
+			} else {
+				ck.regs = append(ck.regs, name[1])
+			}
 		}
 		slices.SortFunc(ck.locs, func(a, b fastLoc) int { return int(a.reg) - int(b.reg) })
 		slices.Sort(ck.regs)
@@ -586,14 +643,33 @@ func fastCycles(ops []fastOp) []bool {
 func fastComponents(ops []fastOp) []int32 {
 	// alt is -1 for everything but a Branch, whatever its specialized code.
 	succ := func(i int32) [2]int32 { return [2]int32{ops[i].next, ops[i].alt} }
-	n := len(ops)
-	index := make([]int32, n) // visit order plus one; 0 is unvisited
-	low := make([]int32, n)
-	onStack := make([]bool, n)
-	comp := make([]int32, n)
+	comp := make([]int32, len(ops))
 	for i := range comp {
 		comp[i] = -1
 	}
+	fastTarjan(len(ops), succ, func(members []int32) {
+		root := members[len(members)-1]
+		if len(members) == 1 {
+			s := succ(root)
+			if s[0] != root && s[1] != root {
+				return // no cycle
+			}
+		}
+		for _, w := range members {
+			comp[w] = root
+		}
+	})
+	return comp
+}
+
+// fastTarjan calls component with the members of each strongly connected
+// component of the graph of n nodes, the root last, in the order Tarjan
+// completes them: a component is reported after every component it
+// reaches. It is iterative, so a long chain cannot overflow the stack.
+func fastTarjan(n int, succ func(int32) [2]int32, component func(members []int32)) {
+	index := make([]int32, n) // visit order plus one; 0 is unvisited
+	low := make([]int32, n)
+	onStack := make([]bool, n)
 	type frame struct {
 		node int32
 		edge int8
@@ -601,7 +677,7 @@ func fastComponents(ops []fastOp) []int32 {
 	var stack []int32
 	var work []frame
 	next := int32(0)
-	for root := range ops {
+	for root := 0; root < n; root++ {
 		if index[root] != 0 {
 			continue
 		}
@@ -619,9 +695,7 @@ func fastComponents(ops []fastOp) []int32 {
 				w := succ(v)[fr.edge]
 				fr.edge++
 				switch {
-				case w < 0:
-				case w == v:
-					comp[v] = v
+				case w < 0 || w == v:
 				case index[w] == 0:
 					work = append(work, frame{node: w})
 				case onStack[w]:
@@ -637,24 +711,20 @@ func fastComponents(ops []fastOp) []int32 {
 			if low[v] != index[v] {
 				continue
 			}
-			// v is the root of a component: more than one member is a cycle.
 			top := len(stack) - 1
-			many := stack[top] != v
-			for {
-				w := stack[top]
-				stack = stack[:top]
-				onStack[w] = false
-				if many || comp[w] == w {
-					comp[w] = v
-				}
-				if w == v {
-					break
-				}
+			for stack[top] != v {
 				top--
 			}
+			members := stack[top:]
+			for _, w := range members {
+				onStack[w] = false
+			}
+			// The root v is stack[top]: report it last.
+			members = append(members[1:len(members):len(members)], v)
+			component(members)
+			stack = stack[:top]
 		}
 	}
-	return comp
 }
 
 // killedBy reports whether instruction in kills register r.
@@ -880,12 +950,12 @@ func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 	ck := &fn.fastChecks[fn.quick[pc].b]
 	for _, m := range ck.locs {
 		if f.locs[m.reg] != m.want {
-			return pc, fastNone
+			return fastDecline(pc)
 		}
 	}
 	for _, r := range ck.regs {
 		if win[r].kind >= valueArray {
-			return pc, fastNone
+			return fastDecline(pc)
 		}
 	}
 	ops := fn.fast

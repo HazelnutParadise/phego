@@ -522,6 +522,35 @@ func TestVMFastOpsMatchFastBinary(t *testing.T) {
 // straight line and a tail hanging off a loop are not, a self-loop, a loop
 // through the alt of a Branch and of a Branch against a constant, and two
 // loops sharing an operation are.
+// TestVMFastEntriesNotDeclined pins that a chained loop is entered, not
+// declined: floatloop builds arrays in temporaries before its foreach, and
+// those registers hold the iterator's array inside the loop. A check list
+// covering the whole function declined every one of its entries.
+func TestVMFastEntriesNotDeclined(t *testing.T) {
+	var src string
+	for _, p := range quickSampledPrograms {
+		if p.name == "floatloop" {
+			src = p.src
+		}
+	}
+	if src == "" {
+		t.Fatal("floatloop is missing")
+	}
+	declined := 0
+	fastDeclined = func() { declined++ }
+	defer func() { fastDeclined = nil }()
+	p := phpProgramWidth(t, src, 64)
+	if chainEntries(p) == 0 {
+		t.Fatal("floatloop has no chain entry")
+	}
+	if r := p.Run(vmConfig(t, 64)); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	if declined != 0 {
+		t.Fatalf("%d chain entries declined", declined)
+	}
+}
+
 func TestFastCycles(t *testing.T) {
 	op := func(code uint8, next, alt int32) fastOp { return fastOp{code: code, next: next, alt: alt} }
 	ops := []fastOp{
