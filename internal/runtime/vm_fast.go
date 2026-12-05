@@ -95,7 +95,7 @@ const (
 	fIterNext
 	fIterKey
 	// fCall is [Load]... [Push]... Call of a leaf function (vm_leaf.go): k
-	// indexes the function's fastCalls, dst is the Call's destination
+	// indexes the program's fastCalls, dst is the Call's destination
 	// register and n counts the caller's and the callee's instructions.
 	fCall
 )
@@ -156,7 +156,7 @@ const (
 
 // buildFast decodes f.quick into f.fast and marks the entries. It runs
 // after quicken has formed the sequences and reads nothing else.
-func (f *vmFunction) buildFast(consts []value, funcs []vmFunction) {
+func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, calls *[]fastCall) {
 	if len(f.quick) == 0 || &f.quick[0] == &f.code[0] {
 		return // nothing was quickened
 	}
@@ -205,7 +205,6 @@ func (f *vmFunction) buildFast(consts []value, funcs []vmFunction) {
 		return int32(field & 0xffff), true, temp(field >> 16)
 	}
 	var ops []fastOp
-	var calls []fastCall
 	at := make([]int32, len(f.code))
 	for pc := range f.code {
 		q := &f.quick[pc]
@@ -356,11 +355,11 @@ func (f *vmFunction) buildFast(consts []value, funcs []vmFunction) {
 				continue
 			}
 			call := &f.code[pc+2*k]
-			if call.op != bytecode.OpCall || call.aux != 0 || call.nkill != 0 || int(call.b) >= len(funcs) {
+			if call.op != bytecode.OpCall || call.aux != 0 || call.nkill != 0 || int(call.b) >= len(leaves) {
 				continue
 			}
-			lf := funcs[call.b].leaf
-			if lf == nil || int(call.c) != k || k != funcs[call.b].params || 2*k+1+lf.steps > math.MaxUint8 || !temp(call.a) {
+			lf := leaves[call.b]
+			if lf == nil || int(call.c) != k || k != lf.params || 2*k+1+lf.steps > math.MaxUint8 || !temp(call.a) {
 				continue
 			}
 			args := make([]int32, k)
@@ -373,8 +372,8 @@ func (f *vmFunction) buildFast(consts []value, funcs []vmFunction) {
 			if !ok {
 				continue
 			}
-			calls = append(calls, fastCall{leaf: lf, args: args})
-			op.code, op.n, op.dst, op.k, op.npc = fCall, uint8(2*k+1+lf.steps), int32(call.a), int64(len(calls)-1), int32(pc+2*k+1)
+			*calls = append(*calls, fastCall{leaf: lf, args: args})
+			op.code, op.n, op.dst, op.k, op.npc = fCall, uint8(2*k+1+lf.steps), int32(call.a), int64(len(*calls)-1), int32(pc+2*k+1)
 		case bytecode.OpArraySet:
 			flags := bytecode.ArrayWriteFlags(q.aux)
 			if _, result := bytecode.ArraySetResult(q.aux); result {
@@ -525,7 +524,7 @@ func (f *vmFunction) buildFast(consts []value, funcs []vmFunction) {
 		}
 	}
 	f.quickBase = f.quick
-	f.quick, f.fast, f.fastAt, f.fastCalls = quick, ops, at, calls
+	f.quick, f.fast, f.fastAt = quick, ops, at
 	f.fastChecks = fastEntryChecks(ops, comp, locsOf, regsOf, locOf)
 }
 

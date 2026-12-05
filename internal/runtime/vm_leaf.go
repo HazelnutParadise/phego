@@ -58,8 +58,9 @@ type vmLeaf struct {
 	// yc) and dst are leafRefs.
 	body []fastOp
 	ret  int32 // the leafRef the Return returns
-	// steps counts the callee's instructions the call runs.
-	steps int
+	// steps counts the callee's instructions the call runs; params is the
+	// number of arguments a call passes.
+	steps, params int
 }
 
 // A leafRef names where a leaf's value lives during fCall: argument i of
@@ -88,7 +89,7 @@ func leafOf(f *vmFunction) *vmLeaf {
 		return nil
 	}
 	k, m := int(pro.a), int(pro.b)
-	lf := &vmLeaf{steps: k + m}
+	lf := &vmLeaf{steps: k + m, params: f.params}
 	// The variable each location register names: only the prologue's
 	// Locals set them, so later instructions see these.
 	loc := make(map[uint32]int32, k)
@@ -287,7 +288,7 @@ func leafBinary(op *fastOp, x, y *value, wide bool) (value, bool) {
 // leaves the chain at the first Load having changed nothing.
 func (s *vmState) fastCallLeaf(win []value, op *fastOp) bool {
 	f := s.frames[len(s.frames)-1]
-	c := &f.fn.fastCalls[op.k]
+	c := &s.prog.fastCalls[op.k]
 	lf := c.leaf
 	x := s.x
 	// What push and the loop would check or do first.

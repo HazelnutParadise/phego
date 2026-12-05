@@ -197,7 +197,7 @@ func TestVMLeafShapes(t *testing.T) {
 	for _, src := range []string{leafPrograms[0].src, leafSampledPrograms[0].src, leafPassPrograms[0].src} {
 		p := phpProgramWidth(t, src, 64)
 		for i := range p.funcs {
-			if p.funcs[i].leaf != nil {
+			if i < len(p.leaves) && p.leaves[i] != nil {
 				leaves[p.funcs[i].name] = true
 			}
 		}
@@ -282,7 +282,7 @@ func TestVMLeafCallGuards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := fn.fastCalls[op.k].args
+	args := p.fastCalls[op.k].args
 	closed := make(chan struct{})
 	close(closed)
 	arr := value{kind: valueArray, array: &phpArray{}}

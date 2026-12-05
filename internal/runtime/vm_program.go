@@ -47,6 +47,13 @@ type Program struct {
 	// ncaches is the number of inline caches the program's instructions
 	// name; the caches themselves belong to each run.
 	ncaches int
+	// leaves describes, per function, how the chain calls it without a
+	// frame (vm_leaf.go), or is nil; fastCalls are the operands of every
+	// fCall of the program, which op.k indexes. They live here, not in
+	// vmFunction, so that the frames' function records keep their size and
+	// layout (W-17 stage 9B batch four).
+	leaves    []*vmLeaf
+	fastCalls []fastCall
 }
 
 // vmInstr is a bytecode instruction whose register operands are renumbered
@@ -159,12 +166,6 @@ type vmFunction struct {
 	// unsupported names a construct of the function that stage 1 cannot run;
 	// entering the function ends the run with an UnsupportedError.
 	unsupported string
-	// fastCalls are the operands of the chain's fCalls; leaf describes the
-	// function when the chain can call it without a frame (vm_leaf.go), or
-	// is nil. They come last so that the fields push and the loop read keep
-	// the offsets they had before (W-17 stage 9B batch four).
-	fastCalls []fastCall
-	leaf      *vmLeaf
 }
 
 // vmCapture is one variable of a closure's use list: the local that
@@ -403,7 +404,7 @@ func NewProgram(p *bytecode.Program) (*Program, error) {
 		return nil, err
 	}
 	n := p.FunctionCount()
-	prog := &Program{consts: pool, funcs: make([]vmFunction, n), byName: make(map[string]int, n), entry: int(p.Entry()), width: width, memberFunc: make([]bool, n)}
+	prog := &Program{consts: pool, funcs: make([]vmFunction, n), byName: make(map[string]int, n), entry: int(p.Entry()), width: width, memberFunc: make([]bool, n), leaves: make([]*vmLeaf, n)}
 	if prog.entry < 0 || prog.entry >= n {
 		return nil, fmt.Errorf("NewProgram: entry function %d out of range", prog.entry)
 	}
@@ -432,7 +433,7 @@ func NewProgram(p *bytecode.Program) (*Program, error) {
 			}
 		}
 		f.quicken()
-		f.leaf = leafOf(&f)
+		prog.leaves[i] = leafOf(&f)
 		prog.funcs[i] = f
 		if i == prog.entry {
 			prog.mainLocal = make(map[string]int, len(f.localNames))
@@ -452,7 +453,7 @@ func NewProgram(p *bytecode.Program) (*Program, error) {
 	// The chain of a caller reads its callees' leaf descriptions, so it is
 	// built once every function is quickened.
 	for i := 0; i < n; i++ {
-		prog.funcs[i].buildFast(pool, prog.funcs[:n])
+		prog.funcs[i].buildFast(pool, prog.leaves, &prog.fastCalls)
 	}
 	if err := prog.decodeClasses(p); err != nil {
 		return nil, err
