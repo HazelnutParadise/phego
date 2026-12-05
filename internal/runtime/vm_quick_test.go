@@ -195,7 +195,10 @@ function run() { $i = 1; $o = mk(1); $x = $o->n + $i; echo "a\n"; $o = $i + $x; 
 // constants, into a variable and into a branch. floatedges applies
 // every quickened float operation to every pair of 20 integer and float
 // values around the edges of both types, once into a variable and once
-// into a branch; it runs on the 64-bit and the 32-bit profile.
+// into a branch; it runs on the 64-bit and the 32-bit profile. floatloop
+// does the same inside a loop that stays in the fast chain, so the chain's
+// own float block runs: constant left operands, <=, the operations it hands
+// to numericBinary and stored comparisons.
 var quickSampledPrograms = []struct{ name, src string }{
 	{"intedges", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
 function pair($a, $b) { $r = $a + $b; d($r); $r = $a - $b; d($r); $r = $a * $b; d($r); $r = $a & $b; d($r); $r = $a | $b; d($r); $r = $a ^ $b; d($r); try { $r = $a % $b; d($r); } catch (DivisionByZeroError $e) { echo "div0\n"; } $r = $a < $b; d($r); $r = $a <= $b; d($r); $r = $a == $b; d($r); $r = $a != $b; d($r); $r = $a === $b; d($r); $r = $a !== $b; d($r); if ($a < $b) { echo "lt"; } if ($a <= $b) { echo "le"; } if ($a == $b) { echo "eq"; } if ($a != $b) { echo "ne"; } if ($a === $b) { echo "id"; } if ($a !== $b) { echo "ni"; } $r = $a + 1; d($r); $r = 1 - $a; d($r); $r = $a * 3; d($r); $r = $a % 7; d($r); try { $r = 7 % $b; d($r); } catch (DivisionByZeroError $e) { echo "div0\n"; } if ($a < 2) { echo "c"; } if (0 == $b) { echo "z"; } $a++; d($a); $b--; d($b); echo "\n"; }
@@ -204,6 +207,9 @@ run();`},
 	{"floatedges", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
 function pair($a, $b) { $r = $a + $b; d($r); $r = $a - $b; d($r); $r = $a * $b; d($r); $r = $a < $b; d($r); $r = $a <= $b; d($r); $r = $a == $b; d($r); $r = $a != $b; d($r); $r = $a === $b; d($r); $r = $a !== $b; d($r); if ($a < $b) { echo "lt"; } if ($a <= $b) { echo "le"; } if ($a == $b) { echo "eq"; } if ($a != $b) { echo "ne"; } if ($a === $b) { echo "id"; } if ($a !== $b) { echo "ni"; } echo "\n"; }
 function run() { $inf = 1e308 * 10; $nan = $inf - $inf; $nz = -1 * 0.0; $vals = [0, 1, -1, 2, 9007199254740993, -9007199254740993, 9223372036854775807, 0.0, $nz, 1.0, 1.5, -2.25, 0.1, 9007199254740992.0, 9.2233720368547758e18, 1e308, 5e-324, $inf, -$inf, $nan]; foreach ($vals as $a) { foreach ($vals as $b) { pair($a, $b); } } $s = 0.1; for ($i = 0; $i < 30; $i++) { $x = $i * 0.3; $s = $s + $x; if ($x < $s) { $s = $s - 0.7; } $s = $s * 1.01; } d($s); }
+run();`},
+	{"floatloop", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
+function run() { $inf = 1e308 * 10; $nan = $inf - $inf; $nz = -1 * 0.0; $vals = [0, 1, -1, 2, 9007199254740993, 9223372036854775807, -9223372036854775807, 0.0, $nz, 1.5, -2.25, 0.1, 9.2233720368547758e18, 1e308, 5e-324, $inf, -$inf, $nan]; $o = []; $n = 0; $c = 0; foreach ($vals as $a) { foreach ($vals as $b) { $r = $a + $b; $o[$n] = $r; $n++; $r = $a - $b; $o[$n] = $r; $n++; $r = $a * $b; $o[$n] = $r; $n++; $r = 1.5 + $b; $o[$n] = $r; $n++; $r = 0.5 * $a; $o[$n] = $r; $n++; $r = $a < $b; $o[$n] = $r; $n++; $r = $a <= $b; $o[$n] = $r; $n++; $r = $a == $b; $o[$n] = $r; $n++; $r = $a != $b; $o[$n] = $r; $n++; $r = $a === $b; $o[$n] = $r; $n++; $r = $a !== $b; $o[$n] = $r; $n++; if ($a <= $b) { $c++; } if ($a == $b) { $c = $c + 2; } if ($a != $b) { $c = $c + 3; } if (2.5 < $b) { $c = $c + 5; } } } d($c); foreach ($o as $v) { d($v); } }
 run();`},
 }
 
@@ -473,7 +479,7 @@ func TestVMFastOpsMatchFastBinary(t *testing.T) {
 								op.code = fCmp // the comparison stored as a bool
 								op.alt = 1
 							}
-							fn := &vmFunction{nvals: 3, fast: []fastOp{op, {code: fExit, pc: 10, npc: 10}, {code: fExit, pc: 20, npc: 20}}, fastAt: []int32{1}, quick: []vmInstr{{op: opFast}}}
+							fn := &vmFunction{nvals: 3, fast: []fastOp{op, {code: fExit, pc: 10, npc: 10}, {code: fExit, pc: 20, npc: 20}}, fastAt: []int32{1}, quick: []vmInstr{{op: opFast}}, fastChecks: []fastCheck{{}}}
 							if constant {
 								fn.fast[0].y = 0
 							}

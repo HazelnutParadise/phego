@@ -77,7 +77,7 @@ type vmFunction struct {
 	// quick is what the instruction loop dispatches from: code, with the
 	// first instruction of each quickened sequence replaced (vm_quick.go).
 	quick []vmInstr
-	// fast, fastAt and fastLocs are the fast chain (vm_fast.go): its
+	// fast, fastAt and fastChecks are the fast chain (vm_fast.go): its
 	// operations, the index plus one of the operation that starts at each
 	// pc, and the location registers it relies on.
 	// quickBase is quick as quicken made it, which the loop falls back
@@ -89,8 +89,7 @@ type vmFunction struct {
 	plainReturn bool
 	fast        []fastOp
 	fastAt      []int32
-	fastLocs    []fastLoc
-	fastRegs    []uint32
+	fastChecks  []fastCheck // per cycle of the chain: what its entry checks
 	lines       []int32
 	files       []string // per instruction; "" for a synthetic position
 	kills       []uint32

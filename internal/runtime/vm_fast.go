@@ -3,6 +3,7 @@ package runtime
 import (
 	"math"
 	"math/bits"
+	"slices"
 
 	"github.com/HazelnutParadise/phego/internal/bytecode"
 )
@@ -29,16 +30,16 @@ import (
 // What a quickened sequence checked on each run and the chain checks once
 // on entry:
 //   - the location registers the sequences read name the locals the
-//     function's Local instructions give them (fastLocs). No fastOp writes
+//     function's Local instructions give them (fastCheck.locs). No fastOp writes
 //     a location register.
 //   - none of the Value registers the chain's sequences write or leave
-//     unwritten (fastRegs: their temporaries, register destinations and
+//     unwritten (fastCheck.regs: their temporaries, register destinations and
 //     IncDec results) holds an array, object or reference. A sequence
 //     skips the writes of its temporaries, which is only right when those
 //     registers hold nothing to release; fastOps write scalars only, so
 //     what holds on entry holds throughout. Two operations write beyond
 //     that: fIterNext moves the position kept in the payload of the
-//     iterator register, which holds an array, is not in fastRegs and has
+//     iterator register, which holds an array, is not in fastCheck.regs and has
 //     its kind checked on every run, as iterNext does; and fArraySet
 //     writes a scalar into an element of an array only a variable owns.
 const opFast bytecode.Opcode = 0xff03
@@ -118,6 +119,12 @@ type fastLoc struct {
 	want int32
 }
 
+// fastCheck is what an entry to one cycle of the chain checks.
+type fastCheck struct {
+	locs []fastLoc
+	regs []uint32
+}
+
 // runFast outcomes.
 const (
 	fastNone  = iota // nothing ran: run the quickened instruction at pc
@@ -148,12 +155,12 @@ func (f *vmFunction) buildFast(consts []value) {
 			locOf[in.a] = want
 		}
 	}
-	// usedLocs and usedRegs are what the accepted operations rely on:
-	// the location registers they read through, and the Value registers
-	// they write or leave unwritten (a sequence's temporaries and register
+	// What each accepted operation relies on: the location registers it
+	// reads through (locsOf), and the Value registers it writes or leaves
+	// unwritten (regsOf: a sequence's temporaries and register
 	// destination, an IncDec's result). opLocs and opRegs collect them for
 	// the operation being decoded.
-	usedLocs, usedRegs := make(map[uint32]bool), make(map[uint32]bool)
+	var locsOf, regsOf [][]uint32
 	var opLocs, opRegs []uint32
 	local := func(reg uint32) (int32, bool) {
 		want, ok := locOf[reg]
@@ -383,12 +390,8 @@ func (f *vmFunction) buildFast(consts []value) {
 		}
 		ops = append(ops, op)
 		at[pc] = int32(len(ops))
-		for _, r := range opLocs {
-			usedLocs[r] = true
-		}
-		for _, r := range opRegs {
-			usedRegs[r] = true
-		}
+		locsOf = append(locsOf, append([]uint32(nil), opLocs...))
+		regsOf = append(regsOf, append([]uint32(nil), opRegs...))
 	}
 	inCode := func(pc int32) bool { return pc >= 0 && int(pc) < len(f.code) }
 	for i := range ops {
@@ -440,7 +443,7 @@ func (f *vmFunction) buildFast(consts []value) {
 			iterLoop[comp[i]] && op.code != fIterNext {
 			continue
 		}
-		entry := vmInstr{op: opFast}
+		entry := vmInstr{op: opFast, b: uint32(comp[i])}
 		if op.code == fIterNext {
 			// The loop checks the iterator itself before it calls
 			// runFast (see the opFast case of vmState.loop).
@@ -474,12 +477,61 @@ func (f *vmFunction) buildFast(consts []value) {
 	}
 	f.quickBase = f.quick
 	f.quick, f.fast, f.fastAt = quick, ops, at
-	for reg := range usedLocs {
-		f.fastLocs = append(f.fastLocs, fastLoc{reg: reg, want: locOf[reg]})
+	f.fastChecks = fastEntryChecks(ops, comp, locsOf, regsOf, locOf)
+}
+
+// fastEntryChecks gives each cycle of the chain what an entry to it checks:
+// the location registers and Value registers of every operation the chain
+// can reach from the cycle, through next and alt, before it exits. A
+// register the function uses elsewhere, such as one that held a temporary
+// while an array was built before a foreach, may hold anything inside this
+// loop and is not checked. Index c is the cycle numbered c by
+// fastComponents; cycles with no entry get an empty check.
+func fastEntryChecks(ops []fastOp, comp []int32, locsOf, regsOf [][]uint32, locOf map[uint32]int32) []fastCheck {
+	n := int32(-1)
+	for _, c := range comp {
+		n = max(n, c)
 	}
-	for reg := range usedRegs {
-		f.fastRegs = append(f.fastRegs, reg)
+	checks := make([]fastCheck, n+1)
+	done := make([]bool, n+1)
+	seen := make([]int32, len(ops)) // the cycle (plus one) that last visited the operation
+	for i, c := range comp {
+		if c < 0 || done[c] {
+			continue
+		}
+		done[c] = true
+		locs, regs := make(map[uint32]bool), make(map[uint32]bool)
+		stack := []int{i}
+		seen[i] = c + 1
+		for len(stack) > 0 {
+			j := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if j < len(locsOf) {
+				for _, r := range locsOf[j] {
+					locs[r] = true
+				}
+				for _, r := range regsOf[j] {
+					regs[r] = true
+				}
+			}
+			for _, k := range [2]int32{ops[j].next, ops[j].alt} {
+				if k >= 0 && seen[k] != c+1 {
+					seen[k] = c + 1
+					stack = append(stack, int(k))
+				}
+			}
+		}
+		ck := &checks[c]
+		for r := range locs {
+			ck.locs = append(ck.locs, fastLoc{reg: r, want: locOf[r]})
+		}
+		for r := range regs {
+			ck.regs = append(ck.regs, r)
+		}
+		slices.SortFunc(ck.locs, func(a, b fastLoc) int { return int(a.reg) - int(b.reg) })
+		slices.Sort(ck.regs)
 	}
+	return checks
 }
 
 // specializeFast sets op.gen and gives a sequence whose right operand is an
@@ -735,9 +787,9 @@ func (s *vmState) fastArraySet(win []value, op *fastOp) bool {
 
 // fastOther runs the chain operations that are not arithmetic, branches or
 // polls. They are kept out of runFast in one call: inlined there they made
-// its frame three times larger (688 bytes of locals on amd64 against 216),
-// which slowed the integer and float loops (the float workload +2% to +6%
-// on the runners, run 47405790736). False leaves the chain at the
+// its frame three times larger (688 bytes of locals on amd64 against 216 on
+// d27ca59, Go 1.26.5), which slowed the integer and float loops (the
+// float workload +2% to +6% on the runners, run 47405790736). False leaves the chain at the
 // operation having changed nothing.
 //
 //go:noinline
@@ -825,12 +877,13 @@ func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 	if fn.locals > 0 && &win[nv] != &f.locals[0] {
 		return pc, fastNone
 	}
-	for _, m := range fn.fastLocs {
+	ck := &fn.fastChecks[fn.quick[pc].b]
+	for _, m := range ck.locs {
 		if f.locs[m.reg] != m.want {
 			return pc, fastNone
 		}
 	}
-	for _, r := range fn.fastRegs {
+	for _, r := range ck.regs {
 		if win[r].kind >= valueArray {
 			return pc, fastNone
 		}
