@@ -911,13 +911,25 @@ func (s *vmState) fastOther(win []value, op *fastOp) bool {
 		return s.fastStore(win, op)
 	case fArraySet:
 		return s.fastArraySet(win, op)
-	case fCall:
-		if s.fastCallLeaf(win, op) {
-			return true
-		}
-		if leafDeclined != nil {
-			leafDeclined()
-		}
+	}
+	// fCall is tested after the switch, not as one of its cases: a case
+	// made the compiler reorder the switch so that fArraySet and fElemGet
+	// no longer fall through, which cost array_rw 6% on two amd64 CPUs
+	// (W-17 stage 9B batch four).
+	if op.code == fCall {
+		return s.fastCall(win, op)
+	}
+	return false
+}
+
+// fastCall runs fCall: the leaf call, or false (reported to leafDeclined)
+// where the plain call has to make it.
+func (s *vmState) fastCall(win []value, op *fastOp) bool {
+	if s.fastCallLeaf(win, op) {
+		return true
+	}
+	if leafDeclined != nil {
+		leafDeclined()
 	}
 	return false
 }
