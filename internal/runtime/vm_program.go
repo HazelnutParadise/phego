@@ -90,16 +90,12 @@ type vmFunction struct {
 	fast        []fastOp
 	fastAt      []int32
 	fastChecks  []fastCheck // per cycle of the chain: what its entry checks
-	fastCalls   []fastCall  // the operands of the chain's fCalls
-	// leaf describes the function when the chain can call it without a
-	// frame (vm_leaf.go), or is nil.
-	leaf       *vmLeaf
-	lines      []int32
-	files      []string // per instruction; "" for a synthetic position
-	kills      []uint32
-	localNames []string
-	paramLocal []int32 // local of parameter i, -1 if the prologue does not store it
-	paramPC    []int32 // pc of the prologue Store that receives parameter i, or -1
+	lines       []int32
+	files       []string // per instruction; "" for a synthetic position
+	kills       []uint32
+	localNames  []string
+	paramLocal  []int32 // local of parameter i, -1 if the prologue does not store it
+	paramPC     []int32 // pc of the prologue Store that receives parameter i, or -1
 	// paramNames and paramByRef come from the parameter table (format
 	// 1.6): nil when the function records nothing, else one entry per
 	// parameter register. variadic says a variadic parameter follows them,
@@ -163,6 +159,12 @@ type vmFunction struct {
 	// unsupported names a construct of the function that stage 1 cannot run;
 	// entering the function ends the run with an UnsupportedError.
 	unsupported string
+	// fastCalls are the operands of the chain's fCalls; leaf describes the
+	// function when the chain can call it without a frame (vm_leaf.go), or
+	// is nil. They come last so that the fields push and the loop read keep
+	// the offsets they had before (W-17 stage 9B batch four).
+	fastCalls []fastCall
+	leaf      *vmLeaf
 }
 
 // vmCapture is one variable of a closure's use list: the local that
