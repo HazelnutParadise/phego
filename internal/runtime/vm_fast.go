@@ -615,6 +615,148 @@ func killedBy(f *vmFunction, in *vmInstr, r uint32) bool {
 	return false
 }
 
+// fastElemGet runs fElemGet for fastOther.
+func (s *vmState) fastElemGet(win []value, op *fastOp) bool {
+	h := s.h
+	c, k := &win[op.x], &win[op.y]
+	if c.kind != valueArray || c.array == nil || c.array.owner != h || h.closed {
+		return false
+	}
+	key, plain := h.plainKey(k)
+	if !plain {
+		return false
+	}
+	arr := c.array
+	b, found := arr.lookup(key)
+	if !found || b.val.kind >= valueArray {
+		return false
+	}
+	// As quickElemGet: the Load's owner and its kill buffer the
+	// array as a possible cycle root.
+	if arr != h.rootedArray {
+		h.possibleRoot(arr)
+		h.rootedArray = arr
+	}
+	win[op.dst] = b.val
+	return true
+}
+
+// fastIterNext runs fIterNext for fastOther.
+func (s *vmState) fastIterNext(win []value, op *fastOp) bool {
+	// iterNext on an array by value when the next position holds
+	// an element: the position moves past it and the element's
+	// value (through a reference) is stored as iterStore does for
+	// a scalar over a scalar. The end of the array, a deleted
+	// slot, an object or a reference iterator leaves the chain.
+	it := &win[op.x]
+	if it.kind != valueArray || it.integer < 0 || it.integer >= int64(len(it.array.buckets)) {
+		return false
+	}
+	b := it.array.buckets[it.integer]
+	if b == nil {
+		return false
+	}
+	v, d := b.val, &win[op.dst]
+	if v.kind == valueReference {
+		v = v.ref.target
+	}
+	if v.kind >= valueArray || d.kind >= valueArray {
+		return false
+	}
+	it.integer++
+	*d = v
+	return true
+}
+
+// fastIterKey runs fIterKey for fastOther.
+func (s *vmState) fastIterKey(win []value, op *fastOp) bool {
+	h := s.h
+	it := &win[op.x]
+	if it.kind != valueArray || it.integer <= 0 || it.integer > int64(len(it.array.buckets)) {
+		return false
+	}
+	b, d := it.array.buckets[it.integer-1], &win[op.dst]
+	if b == nil || d.kind >= valueArray {
+		return false
+	}
+	if b.key.isString {
+		*d = stringValue(b.key.text)
+	} else {
+		*d = h.number(b.key.integer)
+	}
+	return true
+}
+
+// fastStore runs fStore for fastOther.
+func (s *vmState) fastStore(win []value, op *fastOp) bool {
+	// Store's plain path: a scalar over a scalar, which retains and
+	// releases nothing. Anything else goes through assignPHP.
+	v, d := win[op.x], &win[op.dst]
+	if v.kind >= valueArray || d.kind >= valueArray {
+		return false
+	}
+	if v.kind == valueUndefined {
+		v = nullValue()
+	}
+	*d = v
+	return true
+}
+
+// fastArraySet runs fArraySet for fastOther.
+func (s *vmState) fastArraySet(win []value, op *fastOp) bool {
+	h := s.h
+	c := &win[op.x]
+	if c.kind != valueArray {
+		return false
+	}
+	v := win[op.dst]
+	if v.kind >= valueArray || op.dl && v.kind == valueUndefined {
+		return false
+	}
+	if v.kind == valueUndefined {
+		v = nullValue()
+	}
+	b, key, found, plain := s.scalarWritePlan(c.array, &win[op.y])
+	if !plain {
+		return false
+	}
+	// The checks that can end the run stay with the write. When one
+	// fails the chain leaves here, and the ArraySet the loop then
+	// runs meets the same state and ends the run as it would have.
+	if s.stopped() || h.runtimeCheck() != nil {
+		return false
+	}
+	if !found {
+		b = c.array.insert(key, nullValue(), h.width)
+	}
+	b.val = v
+	return true
+}
+
+// fastOther runs the chain operations that are not arithmetic, branches or
+// polls. They are kept out of runFast in one call: inlined there they made
+// its frame three times larger (688 bytes of locals on amd64 against 216),
+// which slowed the integer and float loops (the float workload +2% to +6%
+// on the runners, run 47405790736). False leaves the chain at the
+// operation having changed nothing.
+//
+//go:noinline
+func (s *vmState) fastOther(win []value, op *fastOp) bool {
+	switch op.code {
+	case fElemGet:
+		return s.fastElemGet(win, op)
+	case fIterNext:
+		return s.fastIterNext(win, op)
+	case fIterKey:
+		return s.fastIterKey(win, op)
+	case fStore:
+		return s.fastStore(win, op)
+	case fArraySet:
+		return s.fastArraySet(win, op)
+	}
+	return false
+}
+
 // mulExact64 is the product of two 64-bit integers and whether it is exact.
 func mulExact64(a, b int64) (int64, bool) {
 	hi, lo := bits.Mul64(uint64(a), uint64(b))
@@ -695,8 +837,7 @@ func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 	}
 	ops := fn.fast
 	consts := s.prog.consts
-	h := s.h
-	wide := h.width == 64
+	wide := s.h.width == 64
 	next := s.next
 	start := s.steps - 1
 	steps := start
@@ -748,113 +889,10 @@ chain:
 			}
 			op = &ops[op.next]
 			continue
-		case fElemGet:
-			c, k := &win[op.x], &win[op.y]
-			if c.kind != valueArray || c.array == nil || c.array.owner != h || h.closed {
+		case fElemGet, fIterNext, fIterKey, fStore, fArraySet:
+			if !s.fastOther(win, op) {
 				break chain
 			}
-			key, plain := h.plainKey(k)
-			if !plain {
-				break chain
-			}
-			arr := c.array
-			b, found := arr.lookup(key)
-			if !found || b.val.kind >= valueArray {
-				break chain
-			}
-			// As quickElemGet: the Load's owner and its kill buffer the
-			// array as a possible cycle root.
-			if arr != h.rootedArray {
-				h.possibleRoot(arr)
-				h.rootedArray = arr
-			}
-			win[op.dst] = b.val
-			steps += int64(op.n)
-			op = &ops[op.next]
-			continue
-		case fIterNext:
-			// iterNext on an array by value when the next position holds
-			// an element: the position moves past it and the element's
-			// value (through a reference) is stored as iterStore does for
-			// a scalar over a scalar. The end of the array, a deleted
-			// slot, an object or a reference iterator leaves the chain.
-			it := &win[op.x]
-			if it.kind != valueArray || it.integer < 0 || it.integer >= int64(len(it.array.buckets)) {
-				break chain
-			}
-			b := it.array.buckets[it.integer]
-			if b == nil {
-				break chain
-			}
-			v, d := b.val, &win[op.dst]
-			if v.kind == valueReference {
-				v = v.ref.target
-			}
-			if v.kind >= valueArray || d.kind >= valueArray {
-				break chain
-			}
-			it.integer++
-			*d = v
-			steps += int64(op.n)
-			op = &ops[op.next]
-			continue
-		case fIterKey:
-			it := &win[op.x]
-			if it.kind != valueArray || it.integer <= 0 || it.integer > int64(len(it.array.buckets)) {
-				break chain
-			}
-			b, d := it.array.buckets[it.integer-1], &win[op.dst]
-			if b == nil || d.kind >= valueArray {
-				break chain
-			}
-			if b.key.isString {
-				*d = stringValue(b.key.text)
-			} else {
-				*d = h.number(b.key.integer)
-			}
-			steps += int64(op.n)
-			op = &ops[op.next]
-			continue
-		case fStore:
-			// Store's plain path: a scalar over a scalar, which retains and
-			// releases nothing. Anything else goes through assignPHP.
-			v, d := win[op.x], &win[op.dst]
-			if v.kind >= valueArray || d.kind >= valueArray {
-				break chain
-			}
-			if v.kind == valueUndefined {
-				v = nullValue()
-			}
-			*d = v
-			steps += int64(op.n)
-			op = &ops[op.next]
-			continue
-		case fArraySet:
-			c := &win[op.x]
-			if c.kind != valueArray {
-				break chain
-			}
-			v := win[op.dst]
-			if v.kind >= valueArray || op.dl && v.kind == valueUndefined {
-				break chain
-			}
-			if v.kind == valueUndefined {
-				v = nullValue()
-			}
-			b, key, found, plain := s.scalarWritePlan(c.array, &win[op.y])
-			if !plain {
-				break chain
-			}
-			// The checks that can end the run stay with the write. When one
-			// fails the chain leaves here, and the ArraySet the loop then
-			// runs meets the same state and ends the run as it would have.
-			if s.stopped() || h.runtimeCheck() != nil {
-				break chain
-			}
-			if !found {
-				b = c.array.insert(key, nullValue(), h.width)
-			}
-			b.val = v
 			steps += int64(op.n)
 			op = &ops[op.next]
 			continue
@@ -1078,66 +1116,79 @@ chain:
 		op = &ops[op.alt]
 		continue
 	numeric:
-		// A float with a float or an integer, written out for the
-		// operations the sequences use most; numericBinary has the
-		// rest and the same rules (PHP converts the integer to a
-		// double; === and !== also compare the kinds).
-		var fr float64
-		var cond, ok bool
-		var kind valueKind
-		if (x.kind == valueFloat || x.kind == valueInt) && (y.kind == valueFloat || y.kind == valueInt) {
-			g, k := x.floating, y.floating
-			if x.kind == valueInt {
-				g = float64(x.integer)
+		{
+			// A float with a float or an integer: +, -, * and the < and
+			// <= branches written out, the rest as numericBinary, with the
+			// same rules (PHP converts the integer to a double; === and
+			// !== also compare the kinds).
+			var x, y *value
+			if op.xc {
+				x = &consts[op.x]
+			} else {
+				x = &win[op.x]
 			}
-			if y.kind == valueInt {
-				k = float64(y.integer)
+			if op.yc {
+				y = &consts[op.y]
+			} else {
+				y = &win[op.y]
 			}
-			ok = true
-			switch op.gen {
-			case fAdd:
-				fr, kind = g+k, valueFloat
-			case fSub:
-				fr, kind = g-k, valueFloat
-			case fMul:
-				fr, kind = g*k, valueFloat
-			case fLtBr:
-				cond, kind = g < k, valueBool
-			case fLeBr:
-				cond, kind = g <= k, valueBool
-			default:
+			var fr float64
+			var cond, ok bool
+			var kind valueKind
+			if (x.kind == valueFloat || x.kind == valueInt) && (y.kind == valueFloat || y.kind == valueInt) {
+				g, k := x.floating, y.floating
+				if x.kind == valueInt {
+					g = float64(x.integer)
+				}
+				if y.kind == valueInt {
+					k = float64(y.integer)
+				}
+				ok = true
+				switch op.gen {
+				case fAdd:
+					fr, kind = g+k, valueFloat
+				case fSub:
+					fr, kind = g-k, valueFloat
+				case fMul:
+					fr, kind = g*k, valueFloat
+				case fLtBr:
+					cond, kind = g < k, valueBool
+				case fLeBr:
+					cond, kind = g <= k, valueBool
+				default:
+					fr, cond, kind, ok = numericBinary(bytecode.BinaryOp(op.bop), x, y)
+				}
+			} else {
 				fr, cond, kind, ok = numericBinary(bytecode.BinaryOp(op.bop), x, y)
 			}
-		} else {
-			fr, cond, kind, ok = numericBinary(bytecode.BinaryOp(op.bop), x, y)
-		}
-		if !ok {
-			break chain
-		}
-		if kind == valueBool {
-			if op.gen == fCmp {
-				d = &win[op.dst]
+			if !ok {
+				break chain
+			}
+			if kind == valueBool {
+				if op.gen == fCmp {
+					d = &win[op.dst]
+					if op.dl && d.kind >= valueArray {
+						break chain
+					}
+					*d = value{kind: valueBool, boolean: cond}
+					goto stored
+				}
+				if cond {
+					goto taken
+				}
+				goto untaken
+			}
+			d = &win[op.dst]
+			if d.kind == valueFloat {
+				d.floating = fr
+			} else {
 				if op.dl && d.kind >= valueArray {
 					break chain
 				}
-				*d = value{kind: valueBool, boolean: cond}
-				goto stored
+				*d = value{kind: valueFloat, floating: fr}
 			}
-			if cond {
-				goto taken
-			}
-			goto untaken
+			goto stored
 		}
-		d = &win[op.dst]
-		if d.kind == valueFloat {
-			d.floating = fr
-		} else {
-			if op.dl && d.kind >= valueArray {
-				break chain
-			}
-			*d = value{kind: valueFloat, floating: fr}
-		}
-		goto stored
 	}
 	// The loop ended on a step check (the loop makes it) or on an
 	// operation's own check, which the same operation would fail again.
