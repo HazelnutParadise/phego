@@ -90,12 +90,16 @@ type vmFunction struct {
 	fast        []fastOp
 	fastAt      []int32
 	fastChecks  []fastCheck // per cycle of the chain: what its entry checks
-	lines       []int32
-	files       []string // per instruction; "" for a synthetic position
-	kills       []uint32
-	localNames  []string
-	paramLocal  []int32 // local of parameter i, -1 if the prologue does not store it
-	paramPC     []int32 // pc of the prologue Store that receives parameter i, or -1
+	fastCalls   []fastCall  // the operands of the chain's fCalls
+	// leaf describes the function when the chain can call it without a
+	// frame (vm_leaf.go), or is nil.
+	leaf       *vmLeaf
+	lines      []int32
+	files      []string // per instruction; "" for a synthetic position
+	kills      []uint32
+	localNames []string
+	paramLocal []int32 // local of parameter i, -1 if the prologue does not store it
+	paramPC    []int32 // pc of the prologue Store that receives parameter i, or -1
 	// paramNames and paramByRef come from the parameter table (format
 	// 1.6): nil when the function records nothing, else one entry per
 	// parameter register. variadic says a variadic parameter follows them,
@@ -426,7 +430,7 @@ func NewProgram(p *bytecode.Program) (*Program, error) {
 			}
 		}
 		f.quicken()
-		f.buildFast(pool)
+		f.leaf = leafOf(&f)
 		prog.funcs[i] = f
 		if i == prog.entry {
 			prog.mainLocal = make(map[string]int, len(f.localNames))
@@ -442,6 +446,11 @@ func NewProgram(p *bytecode.Program) (*Program, error) {
 				prog.byName[key] = i
 			}
 		}
+	}
+	// The chain of a caller reads its callees' leaf descriptions, so it is
+	// built once every function is quickened.
+	for i := 0; i < n; i++ {
+		prog.funcs[i].buildFast(pool, prog.funcs[:n])
 	}
 	if err := prog.decodeClasses(p); err != nil {
 		return nil, err
