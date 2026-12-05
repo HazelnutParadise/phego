@@ -1235,8 +1235,19 @@ float 與 array_rw 會執行的 `runFast`、`fastArraySet`、`fastElemGet`、`nu
 **沒有採用與還沒做的。**
 
 - 第一版的暫存視窗（`0b7610c`）：被成本更低、也更快的靜態解析取代。
-- 擴大葉函式的範圍：本體開頭沒被 kill 的 Const（例如 `return $a * 2;`），以及寫進變數再回傳的 Store（例如 `$c = $a + $b; return $c;`）。這兩種現在都不算葉函式，五個工作量也都用不到，留到之後有工作量需要時再做。
+- 寫進變數再回傳的 Store（例如 `$c = $a + $b; return $c;`）仍然不算葉函式，工作量都用不到，留到之後有工作量需要時再做。本體裡沒被 kill 的 Const（例如 `return $a * 2;`）在 `b794109` 加入了，見下面的第二次獨立審查。
 - 會呼叫自己的 recursion、寫屬性的 method，以及有捕獲變數的 closure，都不是葉函式，比值沒有變。
+
+**第二次獨立審查與「每次都退回」的迴圈。** 第二位審查者在全新的 context 裡審查 `efaaeec..4e8ba50`，用 3,600 個隨機產生的函式（612 個成為葉函式）在兩種寬度、約 400 個步數上限下和 `unquickened` 比對，加上突變測試與 8 個 goroutine 共用同一個 Program 的 `-race`，沒有找到行為差異。它找到一個效能退步：迴圈裡的葉函式如果每次都退回一般呼叫（例如拿字串比較），第四批之前這種迴圈在 Call 就離開快速路徑，現在每圈都進入、檢查、退回，再照一般方式呼叫。新增的 `BenchmarkVMLeafCalls`（taken、declined、sometimes 三種，加入 stage9-pair）量到的過程：
+
+1. `b794109`：同一次執行裡，某個 fCall 連續 8 次退回、每次相隔不超過 4,096 步，就把它關掉，讓經過它的迴圈入口全部拒絕。declined 仍然 +12.6%（Xeon 6973P）、+9.7%（arm64）（run 47533387746）。原因是入口全部拒絕之後，`$c = $c + $i`、`$i++` 也失去了快速路徑。
+2. 探測（本機 M3，交錯執行）找到真正的成本：鏈在 fCall 因運算元檢查離開後，迴圈跑的是入口位置的一般指令（未合併的 Load、Push、Call），第四批之前那裡跑的是合併過的呼叫。暫時改成跑合併的呼叫，declined 就回到 main 的水準。
+3. `043cef7`：關掉的判斷移進 `fastCall`，關掉的 fCall 只是讓鏈在那裡結束，和第四批之前 Call 結束鏈一樣，其他操作保留快速路徑，`runFast` 回到和 main 相同的機器碼（size 5497、locals 0xf0）。`buildFast` 在 fCall 的入口標記 `vmInstr.c`，鏈在那裡離開時，迴圈改跑 `quickBase` 的合併呼叫（`vmFrame.plainAt`）。那個呼叫和 `unchained` 執行的是同一條指令，fCall 失敗的檢查不是它的檢查，所以行為不變。`loop` 多 106 bytes，locals 不變。
+4. `2cfe7b7`：sometimes 原本的條件運算式讓計時的迴圈沒有任何快速路徑入口，量到的是同一份程式碼。改成先填好陣列再讀，2,000 次呼叫退回 5 次，fCall 保持開著。
+
+`2cfe7b7` 對 main（run 47538315385，Xeon 6975P／arm64）：taken −58.8%／−66.6%，declined +1.5%／−1.6%，sometimes −26.4%／−34.0%，call 工作量 −59.8%／−66.5%。declined 在 `043cef7` 的 Xeon 6975P 上也是 +1.5%（run 47536243450）。這兩個 +1.5% 只出現在 amd64，arm64 方向相反；同一次量測裡 float 執行的 `runFast`、`numericBinary` 和 main 逐條相同，卻在 Xeon 6975P 上 +3.8%、arm64 上 +1.4%，arm64 的數字和探測分支量到的位置效應（+1.7%）一致，所以判斷為位置效應，沒有再改程式碼去抵消。
+
+這一輪也採用了審查者另一個成本為零的建議：`leafOf` 接受本體裡沒被 kill 的 Const 當常數運算元，`return $a * 2;` 成為葉函式（`TestVMLeafShapes` 的 `twice`）。用審查者的模糊測試重跑，832 個函式成為葉函式（304 個有常數運算元），全部一致。其他發現：`f.required > f.params` 永遠不成立（預設值的函式是因為 RecvDefault 結束開頭而被排除）；`currentCalledScope` 的還原、`into` 除了 `internal` 以外的欄位、`% -1` 三個突變存活，都是不可觀察或編譯器產生不出來的形狀；之後支援 `#[\Deprecated]` 時 `leafOf` 要排除帶這個屬性的函式。
 
 **和 PHP 的比值（`4e8ba50`，run 47528407991，Phego／`php -n`）：**
 
@@ -1255,6 +1266,8 @@ float 與 array_rw 會執行的 `runFast`、`fastArraySet`、`fastElemGet`、`nu
 | generator | 8.3 | 9.2 | 8.3／9.1 |
 
 還是 0/11 達標。空程式一次執行是 2,262 ns（amd64）與 4,104 ns（arm64），PHP 是 6 ns 與 11 ns。
+
+合併的 head（`2cfe7b7`，run 47538315385，amd64 這次分到 EPYC 9V74，所以和上表的 Xeon 6975P 不能直接比）：arith 2.6／2.6、float 3.1／3.1、concat 7.1／7.4、array_rw 8.1／8.2、array_assoc 7.9／6.7、array_foreach 9.2／9.3、call 4.6／3.8、recursion 12.6／10.2、method 14.5／13.3、closure 13.8／13.8、generator 9.5／9.2（amd64／arm64）。還是 0/11 達標。空程式 2,994 ns 與 4,115 ns，PHP 7 ns 與 11 ns。
 
 ## 獨立審查後的修正
 

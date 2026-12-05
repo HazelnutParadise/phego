@@ -55,6 +55,9 @@ uploaded, unchanged; `*.system.txt` names the runner's CPU and the commit.
 | `46-leafpos-8229fc6-bfa2fa8` | the layout probe against bfa2fa8: the leaf calls with the position held equal | 47526179724 |
 | `47-fastother-efaaeec-4e8ba50-a` | main against the adopted head (fCall after fastOther's switch), first run | 47528395934 |
 | `48-fastother-efaaeec-4e8ba50-b` | the same, second run | 47528407991 |
+| `49-refused-efaaeec-b794109` | main against fCalls a run turns off after a streak of refusals, declining every entry of their cycle; adds BenchmarkVMLeafCalls | 47533387746 |
+| `50-quickcall-efaaeec-043cef7` | main against the off state tested in fastCall and the quickened call run after the chain leaves at an fCall | 47536243450 |
+| `51-sometimes-efaaeec-2cfe7b7` | the same with BenchmarkVMLeafCalls/sometimes keeping its chain (the merged head) | 47538315385 |
 
 `workloads-vs-php-<arch>.table.md` is the table to read. Its target column
 is 0.2 times PHP's time per element. "Go native" and "ideal interpreter"
