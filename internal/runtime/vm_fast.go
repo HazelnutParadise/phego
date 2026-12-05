@@ -816,12 +816,6 @@ func numericBinary(op bytecode.BinaryOp, x, y *value) (fr float64, cond bool, ki
 // charged. See the outcomes above.
 func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 	fn := f.fn
-	// An entry at a foreach's IterNext names the iterator register (plus
-	// one) in its operand a: an iterator that is not an array would leave
-	// the chain at once.
-	if r := fn.quick[pc].a; r != 0 && f.regs[r-1].kind != valueArray {
-		return pc, fastPlain
-	}
 	nv := fn.nvals
 	// The window: regs with locals right behind them in the same block.
 	if len(f.regs) != nv || len(f.locals) != fn.locals || cap(f.regs) < nv+fn.locals {
