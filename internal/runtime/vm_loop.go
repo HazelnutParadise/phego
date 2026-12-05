@@ -40,10 +40,7 @@ func (s *vmState) loop() {
 	again:
 		switch in.op {
 		case opFast:
-			// a names the iterator register (plus one) of an entry at a
-			// foreach's IterNext: an iterator that is not an array would
-			// leave the chain at once.
-			if plainNext || in.a != 0 && regs[in.a-1].kind != valueArray {
+			if plainNext {
 				// runFast left the chain here on an operand check.
 				plainNext = false
 				in = &f.code[pc]

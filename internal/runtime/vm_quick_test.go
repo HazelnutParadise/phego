@@ -549,7 +549,7 @@ func TestFastCycles(t *testing.T) {
 // slice can have room behind it by accident (append rounds a capacity
 // up), so only the address of the first local tells the two apart.
 func TestVMFastDeclinesSplitWindow(t *testing.T) {
-	fn := &vmFunction{nvals: 12, locals: 1}
+	fn := &vmFunction{nvals: 12, locals: 1, quick: make([]vmInstr, 1)}
 	regs := append([]value(nil), make([]value, 12)...)
 	if cap(regs) < 13 {
 		t.Skipf("the registers got capacity %d, with no room behind them", cap(regs))
