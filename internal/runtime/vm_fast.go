@@ -3,6 +3,7 @@ package runtime
 import (
 	"math"
 	"math/bits"
+	"slices"
 
 	"github.com/HazelnutParadise/phego/internal/bytecode"
 )
@@ -29,15 +30,18 @@ import (
 // What a quickened sequence checked on each run and the chain checks once
 // on entry:
 //   - the location registers the sequences read name the locals the
-//     function's Local instructions give them (fastLocs). No fastOp writes
+//     function's Local instructions give them (fastCheck.locs). No fastOp writes
 //     a location register.
 //   - none of the Value registers the chain's sequences write or leave
-//     unwritten (fastRegs: their temporaries, register destinations and
+//     unwritten (fastCheck.regs: their temporaries, register destinations and
 //     IncDec results) holds an array, object or reference. A sequence
 //     skips the writes of its temporaries, which is only right when those
 //     registers hold nothing to release; fastOps write scalars only, so
-//     what holds on entry holds throughout. Other registers, such as the
-//     one a foreach keeps its array in, are not touched by the chain.
+//     what holds on entry holds throughout. Two operations write beyond
+//     that: fIterNext moves the position kept in the payload of the
+//     iterator register, which holds an array, is not in fastCheck.regs and has
+//     its kind checked on every run, as iterNext does; and fArraySet
+//     writes a scalar into an element of an array only a variable owns.
 const opFast bytecode.Opcode = 0xff03
 
 // fastOp codes.
@@ -73,6 +77,23 @@ const (
 	fLeBrI
 	fEqBrI
 	fNeBrI
+	// fElemGet is opQuickElemGet, or [Load array] ArrayGet with the key in
+	// a register: x is the window slot of the array variable, y that of the
+	// key (variable or register), dst the destination register.
+	fElemGet
+	// fArraySet is an ArraySet with no result register that writes a
+	// scalar: x is the container variable's slot, y the key's slot
+	// (register or variable), dst the value's slot; dl says the value is a
+	// variable, which must be defined.
+	fArraySet
+	// fStore is a Store of register x into the variable at slot dst that
+	// receives no parameter and kills at most its source register.
+	fStore
+	// fIterNext and fIterKey are IterNext and IterKey of a foreach over an
+	// array by value: x is the iterator register, dst the slot the element
+	// or key goes to (a variable with IterLocation, a register otherwise).
+	fIterNext
+	fIterKey
 )
 
 type fastOp struct {
@@ -96,6 +117,24 @@ type fastOp struct {
 type fastLoc struct {
 	reg  uint32
 	want int32
+}
+
+// fastCheck is what an entry to one cycle of the chain checks.
+type fastCheck struct {
+	locs []fastLoc
+	regs []uint32
+}
+
+// fastDeclined, when set by a test, is called each time an entry to the
+// chain fails its checks. Tests set it from sequential tests only.
+var fastDeclined func()
+
+// fastDecline reports a failed entry check at pc.
+func fastDecline(pc int) (int, int) {
+	if fastDeclined != nil {
+		fastDeclined()
+	}
+	return pc, fastNone
 }
 
 // runFast outcomes.
@@ -128,12 +167,12 @@ func (f *vmFunction) buildFast(consts []value) {
 			locOf[in.a] = want
 		}
 	}
-	// usedLocs and usedRegs are what the accepted operations rely on:
-	// the location registers they read through, and the Value registers
-	// they write or leave unwritten (a sequence's temporaries and register
+	// What each accepted operation relies on: the location registers it
+	// reads through (locsOf), and the Value registers it writes or leaves
+	// unwritten (regsOf: a sequence's temporaries and register
 	// destination, an IncDec's result). opLocs and opRegs collect them for
 	// the operation being decoded.
-	usedLocs, usedRegs := make(map[uint32]bool), make(map[uint32]bool)
+	var locsOf, regsOf [][]uint32
 	var opLocs, opRegs []uint32
 	local := func(reg uint32) (int32, bool) {
 		want, ok := locOf[reg]
@@ -234,6 +273,109 @@ func (f *vmFunction) buildFast(consts []value) {
 			if !branch {
 				op.npc = int32(pc) + int32(op.n)
 			}
+		case opQuickElemGet:
+			var ok bool
+			if op.x, ok = local(q.b & 0xffff); !ok {
+				continue
+			}
+			if op.y, ok = local(q.c & 0xffff); !ok || !temp(q.b>>16) || !temp(q.c>>16) || !temp(q.a) {
+				continue
+			}
+			op.code, op.n, op.dst, op.npc = fElemGet, 3, int32(q.a), int32(pc)+3
+		case bytecode.OpIterNext, bytecode.OpIterKey:
+			// IterNext: a iterator, b target; IterKey: b iterator, a target.
+			it, dst := q.a, q.b
+			if q.op == bytecode.OpIterKey {
+				it, dst = q.b, q.a
+			}
+			flags := bytecode.IterFlags(q.aux)
+			if q.nkill != 0 || flags&^bytecode.IterLocation != 0 || int(it) >= f.nvals {
+				continue
+			}
+			var ok bool
+			if flags == bytecode.IterLocation {
+				op.dst, ok = local(dst)
+			} else {
+				op.dst, ok = int32(dst), temp(dst)
+			}
+			if !ok {
+				continue
+			}
+			op.code, op.x, op.npc = fIterNext, int32(it), int32(pc)+1
+			if q.op == bytecode.OpIterKey {
+				op.code = fIterKey
+			}
+		case bytecode.OpStore:
+			if q.c != 0 || int(q.b) >= f.nvals || q.nkill > 1 || q.nkill == 1 && f.kills[q.kill] != q.b {
+				continue
+			}
+			var ok bool
+			if op.dst, ok = local(q.a); !ok {
+				continue
+			}
+			op.code, op.x, op.npc = fStore, int32(q.b), int32(pc)+1
+		case bytecode.OpLoad:
+			// [Load array] ArrayGet whose key is in a register, as in
+			// $keys[$i % 8]: fElemGet with the key read from that register.
+			// The ArrayGet kills the Load's register and may kill the key
+			// register; both hold scalars when it runs.
+			if pc+1 >= len(f.code) || q.aux != 0 || q.nkill != 0 {
+				continue
+			}
+			get := &f.code[pc+1]
+			if f.quick[pc+1].op != bytecode.OpArrayGet || get.aux != 0 || get.b != q.a || get.c == q.a ||
+				get.a == q.a || int(get.c) >= f.nvals {
+				continue
+			}
+			ok := true
+			for _, k := range f.kills[get.kill : get.kill+uint32(get.nkill)] {
+				ok = ok && (k == q.a || k == get.c)
+			}
+			if !ok || !killedBy(f, get, q.a) {
+				continue
+			}
+			if op.x, ok = local(q.b); !ok || !temp(q.a) || !temp(get.a) {
+				continue
+			}
+			op.code, op.n, op.y, op.dst, op.npc = fElemGet, 2, int32(get.c), int32(get.a), int32(pc)+2
+		case bytecode.OpArraySet:
+			flags := bytecode.ArrayWriteFlags(q.aux)
+			if _, result := bytecode.ArraySetResult(q.aux); result {
+				continue
+			}
+			var ok bool
+			if op.x, ok = local(q.a); !ok {
+				continue
+			}
+			if flags&bytecode.KeyLocation != 0 {
+				op.y, ok = local(q.b)
+			} else {
+				op.y, ok = int32(q.b), int(q.b) < f.nvals
+			}
+			if !ok {
+				continue
+			}
+			if flags&bytecode.ValueLocation != 0 {
+				op.dst, ok = local(q.c)
+				op.dl = true
+			} else {
+				op.dst, ok = int32(q.c), int(q.c) < f.nvals
+			}
+			if !ok {
+				continue
+			}
+			// Its kill list may only name the key and value registers:
+			// both hold scalars when it runs, and killing a scalar does
+			// nothing.
+			for _, k := range f.kills[q.kill : q.kill+uint32(q.nkill)] {
+				if (flags&bytecode.KeyLocation != 0 || k != q.b) && (flags&bytecode.ValueLocation != 0 || k != q.c) {
+					ok = false
+				}
+			}
+			if !ok {
+				continue
+			}
+			op.code, op.npc = fArraySet, int32(pc)+1
 		case opQuickIncDec:
 			slot, ok := local(q.b)
 			if !ok || !temp(q.a) {
@@ -260,12 +402,8 @@ func (f *vmFunction) buildFast(consts []value) {
 		}
 		ops = append(ops, op)
 		at[pc] = int32(len(ops))
-		for _, r := range opLocs {
-			usedLocs[r] = true
-		}
-		for _, r := range opRegs {
-			usedRegs[r] = true
-		}
+		locsOf = append(locsOf, append([]uint32(nil), opLocs...))
+		regsOf = append(regsOf, append([]uint32(nil), opRegs...))
 	}
 	inCode := func(pc int32) bool { return pc >= 0 && int(pc) < len(f.code) }
 	for i := range ops {
@@ -300,14 +438,30 @@ func (f *vmFunction) buildFast(consts []value) {
 	// recursion workload lost 4% to 14%), and a loop that leaves the
 	// chain on every round, for a Yield or a Call, pays the entry every
 	// round (the generator workload lost 4% on one amd64 CPU).
-	onCycle := fastCycles(ops)
+	comp := fastComponents(ops)
+	// A loop with a foreach is entered at its IterNext only: when the
+	// iterator is not an array the chain declines there at once, and the
+	// loop's body runs as quickened instructions, as without the chain.
+	iterLoop := make(map[int32]bool)
+	for i := range ops {
+		if ops[i].code == fIterNext && comp[i] >= 0 {
+			iterLoop[comp[i]] = true
+		}
+	}
 	entries := 0
 	for i := range ops {
 		op := &ops[i]
-		if op.gen == fJump || op.gen == fPoll || op.next < 0 && op.alt < 0 || !onCycle[i] {
+		if op.gen == fJump || op.gen == fPoll || op.next < 0 && op.alt < 0 || comp[i] < 0 ||
+			iterLoop[comp[i]] && op.code != fIterNext {
 			continue
 		}
-		quick[op.pc] = vmInstr{op: opFast}
+		entry := vmInstr{op: opFast, b: uint32(comp[i])}
+		if op.code == fIterNext {
+			// The loop checks the iterator itself before it calls
+			// runFast (see the opFast case of vmState.loop).
+			entry.a = uint32(op.x) + 1
+		}
+		quick[op.pc] = entry
 		entries++
 	}
 	if entries == 0 {
@@ -335,12 +489,106 @@ func (f *vmFunction) buildFast(consts []value) {
 	}
 	f.quickBase = f.quick
 	f.quick, f.fast, f.fastAt = quick, ops, at
-	for reg := range usedLocs {
-		f.fastLocs = append(f.fastLocs, fastLoc{reg: reg, want: locOf[reg]})
+	f.fastChecks = fastEntryChecks(ops, comp, locsOf, regsOf, locOf)
+}
+
+// fastEntryChecks gives each cycle of the chain what an entry to it checks:
+// the location registers and Value registers of every operation the chain
+// can reach from the cycle, through next and alt, before it exits. A
+// register the function uses elsewhere, such as one that held a temporary
+// while an array was built before a foreach, may hold anything inside this
+// loop and is not checked. Index c is the cycle numbered c by
+// fastComponents; cycles with no entry get an empty check.
+//
+// An fExit has no successors here: runFast returns at it. The reachable
+// sets are built once per strongly connected component, in the order
+// Tarjan completes them (every component a component reaches completes
+// before it), as bitsets over the registers the chain uses, so the work is
+// linear in the operations times the words of a set, not one search per
+// cycle.
+func fastEntryChecks(ops []fastOp, comp []int32, locsOf, regsOf [][]uint32, locOf map[uint32]int32) []fastCheck {
+	n := int32(-1)
+	for _, c := range comp {
+		n = max(n, c)
 	}
-	for reg := range usedRegs {
-		f.fastRegs = append(f.fastRegs, reg)
+	checks := make([]fastCheck, n+1)
+	if n < 0 {
+		return checks
 	}
+	// Dense bit numbers: location registers first, then Value registers.
+	bit := make(map[[2]uint32]int)
+	var names [][2]uint32 // {0 or 1, register}
+	number := func(kind, r uint32) {
+		if _, ok := bit[[2]uint32{kind, r}]; !ok {
+			bit[[2]uint32{kind, r}] = len(names)
+			names = append(names, [2]uint32{kind, r})
+		}
+	}
+	for j := range locsOf {
+		for _, r := range locsOf[j] {
+			number(0, r)
+		}
+		for _, r := range regsOf[j] {
+			number(1, r)
+		}
+	}
+	words := (len(names) + 63) / 64
+	succ := func(i int32) [2]int32 {
+		if ops[i].gen == fExit {
+			return [2]int32{-1, -1}
+		}
+		return [2]int32{ops[i].next, ops[i].alt}
+	}
+	sccOf := make([]int32, len(ops)) // the component's index in sets
+	var sets [][]uint64              // per component, in completion order
+	fastTarjan(len(ops), succ, func(members []int32) {
+		c := int32(len(sets))
+		set := make([]uint64, words)
+		for _, j := range members {
+			sccOf[j] = c
+		}
+		for _, j := range members {
+			if int(j) < len(locsOf) {
+				for _, r := range locsOf[j] {
+					k := bit[[2]uint32{0, r}]
+					set[k/64] |= 1 << (k % 64)
+				}
+				for _, r := range regsOf[j] {
+					k := bit[[2]uint32{1, r}]
+					set[k/64] |= 1 << (k % 64)
+				}
+			}
+			for _, w := range succ(j) {
+				if w >= 0 && sccOf[w] != c {
+					for x, v := range sets[sccOf[w]] {
+						set[x] |= v
+					}
+				}
+			}
+		}
+		sets = append(sets, set)
+	})
+	done := make([]bool, n+1)
+	for i, c := range comp {
+		if c < 0 || done[c] {
+			continue
+		}
+		done[c] = true
+		ck := &checks[c]
+		for k, name := range names { // names are in first-use order; sorted below
+			if sets[sccOf[i]][k/64]&(1<<(k%64)) == 0 {
+				continue
+			}
+			if name[0] == 0 {
+				ck.locs = append(ck.locs, fastLoc{reg: name[1], want: locOf[name[1]]})
+			} else {
+				ck.regs = append(ck.regs, name[1])
+			}
+		}
+		slices.SortFunc(ck.locs, func(a, b fastLoc) int { return int(a.reg) - int(b.reg) })
+		slices.Sort(ck.regs)
+	}
+	return checks
 }
 
 // specializeFast sets op.gen and gives a sequence whose right operand is an
@@ -381,13 +629,47 @@ func specializeFast(op *fastOp, consts []value) {
 // Tarjan's strongly connected components without recursion; successors of
 // -1 lead out of the chain.
 func fastCycles(ops []fastOp) []bool {
+	comp := fastComponents(ops)
+	cyclic := make([]bool, len(ops))
+	for i, c := range comp {
+		cyclic[i] = c >= 0
+	}
+	return cyclic
+}
+
+// fastComponents numbers the cycles of the chain: for each operation, the
+// root of the strongly connected component it lies on, or -1 when it lies
+// on no cycle.
+func fastComponents(ops []fastOp) []int32 {
 	// alt is -1 for everything but a Branch, whatever its specialized code.
 	succ := func(i int32) [2]int32 { return [2]int32{ops[i].next, ops[i].alt} }
-	n := len(ops)
+	comp := make([]int32, len(ops))
+	for i := range comp {
+		comp[i] = -1
+	}
+	fastTarjan(len(ops), succ, func(members []int32) {
+		root := members[len(members)-1]
+		if len(members) == 1 {
+			s := succ(root)
+			if s[0] != root && s[1] != root {
+				return // no cycle
+			}
+		}
+		for _, w := range members {
+			comp[w] = root
+		}
+	})
+	return comp
+}
+
+// fastTarjan calls component with the members of each strongly connected
+// component of the graph of n nodes, the root last, in the order Tarjan
+// completes them: a component is reported after every component it
+// reaches. It is iterative, so a long chain cannot overflow the stack.
+func fastTarjan(n int, succ func(int32) [2]int32, component func(members []int32)) {
 	index := make([]int32, n) // visit order plus one; 0 is unvisited
 	low := make([]int32, n)
 	onStack := make([]bool, n)
-	cyclic := make([]bool, n)
 	type frame struct {
 		node int32
 		edge int8
@@ -395,7 +677,7 @@ func fastCycles(ops []fastOp) []bool {
 	var stack []int32
 	var work []frame
 	next := int32(0)
-	for root := range ops {
+	for root := 0; root < n; root++ {
 		if index[root] != 0 {
 			continue
 		}
@@ -413,9 +695,7 @@ func fastCycles(ops []fastOp) []bool {
 				w := succ(v)[fr.edge]
 				fr.edge++
 				switch {
-				case w < 0:
-				case w == v:
-					cyclic[v] = true
+				case w < 0 || w == v:
 				case index[w] == 0:
 					work = append(work, frame{node: w})
 				case onStack[w]:
@@ -431,24 +711,172 @@ func fastCycles(ops []fastOp) []bool {
 			if low[v] != index[v] {
 				continue
 			}
-			// v is the root of a component: more than one member is a cycle.
 			top := len(stack) - 1
-			many := stack[top] != v
-			for {
-				w := stack[top]
-				stack = stack[:top]
-				onStack[w] = false
-				if many {
-					cyclic[w] = true
-				}
-				if w == v {
-					break
-				}
+			for stack[top] != v {
 				top--
 			}
+			members := stack[top:]
+			for _, w := range members {
+				onStack[w] = false
+			}
+			// The root v is stack[top]: report it last.
+			members = append(members[1:len(members):len(members)], v)
+			component(members)
+			stack = stack[:top]
 		}
 	}
-	return cyclic
+}
+
+// killedBy reports whether instruction in kills register r.
+func killedBy(f *vmFunction, in *vmInstr, r uint32) bool {
+	for _, k := range f.kills[in.kill : in.kill+uint32(in.nkill)] {
+		if k == r {
+			return true
+		}
+	}
+	return false
+}
+
+// fastElemGet runs fElemGet for fastOther.
+func (s *vmState) fastElemGet(win []value, op *fastOp) bool {
+	h := s.h
+	c, k := &win[op.x], &win[op.y]
+	if c.kind != valueArray || c.array == nil || c.array.owner != h || h.closed {
+		return false
+	}
+	key, plain := h.plainKey(k)
+	if !plain {
+		return false
+	}
+	arr := c.array
+	b, found := arr.lookup(key)
+	if !found || b.val.kind >= valueArray {
+		return false
+	}
+	// As quickElemGet: the Load's owner and its kill buffer the
+	// array as a possible cycle root.
+	if arr != h.rootedArray {
+		h.possibleRoot(arr)
+		h.rootedArray = arr
+	}
+	win[op.dst] = b.val
+	return true
+}
+
+// fastIterNext runs fIterNext for fastOther.
+func (s *vmState) fastIterNext(win []value, op *fastOp) bool {
+	// iterNext on an array by value when the next position holds
+	// an element: the position moves past it and the element's
+	// value (through a reference) is stored as iterStore does for
+	// a scalar over a scalar. The end of the array, a deleted
+	// slot, an object or a reference iterator leaves the chain.
+	it := &win[op.x]
+	if it.kind != valueArray || it.integer < 0 || it.integer >= int64(len(it.array.buckets)) {
+		return false
+	}
+	b := it.array.buckets[it.integer]
+	if b == nil {
+		return false
+	}
+	v, d := b.val, &win[op.dst]
+	if v.kind == valueReference {
+		v = v.ref.target
+	}
+	if v.kind >= valueArray || d.kind >= valueArray {
+		return false
+	}
+	it.integer++
+	*d = v
+	return true
+}
+
+// fastIterKey runs fIterKey for fastOther.
+func (s *vmState) fastIterKey(win []value, op *fastOp) bool {
+	h := s.h
+	it := &win[op.x]
+	if it.kind != valueArray || it.integer <= 0 || it.integer > int64(len(it.array.buckets)) {
+		return false
+	}
+	b, d := it.array.buckets[it.integer-1], &win[op.dst]
+	if b == nil || d.kind >= valueArray {
+		return false
+	}
+	if b.key.isString {
+		*d = stringValue(b.key.text)
+	} else {
+		*d = h.number(b.key.integer)
+	}
+	return true
+}
+
+// fastStore runs fStore for fastOther.
+func (s *vmState) fastStore(win []value, op *fastOp) bool {
+	// Store's plain path: a scalar over a scalar, which retains and
+	// releases nothing. Anything else goes through assignPHP.
+	v, d := win[op.x], &win[op.dst]
+	if v.kind >= valueArray || d.kind >= valueArray {
+		return false
+	}
+	if v.kind == valueUndefined {
+		v = nullValue()
+	}
+	*d = v
+	return true
+}
+
+// fastArraySet runs fArraySet for fastOther.
+func (s *vmState) fastArraySet(win []value, op *fastOp) bool {
+	h := s.h
+	c := &win[op.x]
+	if c.kind != valueArray {
+		return false
+	}
+	v := win[op.dst]
+	if v.kind >= valueArray || op.dl && v.kind == valueUndefined {
+		return false
+	}
+	if v.kind == valueUndefined {
+		v = nullValue()
+	}
+	b, key, found, plain := s.scalarWritePlan(c.array, &win[op.y])
+	if !plain {
+		return false
+	}
+	// The checks that can end the run stay with the write. When one
+	// fails the chain leaves here, and the ArraySet the loop then
+	// runs meets the same state and ends the run as it would have.
+	if s.stopped() || h.runtimeCheck() != nil {
+		return false
+	}
+	if !found {
+		b = c.array.insert(key, nullValue(), h.width)
+	}
+	b.val = v
+	return true
+}
+
+// fastOther runs the chain operations that are not arithmetic, branches or
+// polls. They are kept out of runFast in one call: inlined there they made
+// its frame three times larger (688 bytes of locals on amd64 against 216 on
+// d27ca59, Go 1.26.5), which slowed the integer and float loops (the
+// float workload +2% to +6% on the runners, run 47405790736). False leaves the chain at the
+// operation having changed nothing.
+//
+//go:noinline
+func (s *vmState) fastOther(win []value, op *fastOp) bool {
+	switch op.code {
+	case fElemGet:
+		return s.fastElemGet(win, op)
+	case fIterNext:
+		return s.fastIterNext(win, op)
+	case fIterKey:
+		return s.fastIterKey(win, op)
+	case fStore:
+		return s.fastStore(win, op)
+	case fArraySet:
+		return s.fastArraySet(win, op)
+	}
+	return false
 }
 
 // mulExact64 is the product of two 64-bit integers and whether it is exact.
@@ -519,14 +947,15 @@ func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 	if fn.locals > 0 && &win[nv] != &f.locals[0] {
 		return pc, fastNone
 	}
-	for _, m := range fn.fastLocs {
+	ck := &fn.fastChecks[fn.quick[pc].b]
+	for _, m := range ck.locs {
 		if f.locs[m.reg] != m.want {
-			return pc, fastNone
+			return fastDecline(pc)
 		}
 	}
-	for _, r := range fn.fastRegs {
+	for _, r := range ck.regs {
 		if win[r].kind >= valueArray {
-			return pc, fastNone
+			return fastDecline(pc)
 		}
 	}
 	ops := fn.fast
@@ -580,6 +1009,13 @@ chain:
 			if s.poll() {
 				return 0, fastStop
 			}
+			op = &ops[op.next]
+			continue
+		case fElemGet, fIterNext, fIterKey, fStore, fArraySet:
+			if !s.fastOther(win, op) {
+				break chain
+			}
+			steps += int64(op.n)
 			op = &ops[op.next]
 			continue
 		case fInc:
@@ -693,7 +1129,35 @@ chain:
 				y = &win[op.y]
 			}
 			if x.kind != valueInt || y.kind != valueInt {
-				fr, cond, kind, ok := numericBinary(bytecode.BinaryOp(op.bop), x, y)
+				var fr float64
+				var cond, ok bool
+				var kind valueKind
+				if (x.kind == valueFloat || x.kind == valueInt) && (y.kind == valueFloat || y.kind == valueInt) {
+					g, k := x.floating, y.floating
+					if x.kind == valueInt {
+						g = float64(x.integer)
+					}
+					if y.kind == valueInt {
+						k = float64(y.integer)
+					}
+					ok = true
+					switch op.gen {
+					case fAdd:
+						fr, kind = g+k, valueFloat
+					case fSub:
+						fr, kind = g-k, valueFloat
+					case fMul:
+						fr, kind = g*k, valueFloat
+					case fLtBr:
+						cond, kind = g < k, valueBool
+					case fLeBr:
+						cond, kind = g <= k, valueBool
+					default:
+						fr, cond, kind, ok = numericBinary(bytecode.BinaryOp(op.bop), x, y)
+					}
+				} else {
+					fr, cond, kind, ok = numericBinary(bytecode.BinaryOp(op.bop), x, y)
+				}
 				if !ok {
 					break chain
 				}
@@ -828,6 +1292,7 @@ chain:
 			}
 		}
 		op = &ops[op.alt]
+		continue
 	}
 	// The loop ended on a step check (the loop makes it) or on an
 	// operation's own check, which the same operation would fail again.

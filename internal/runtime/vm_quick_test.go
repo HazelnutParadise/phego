@@ -135,6 +135,47 @@ function is_int_($v) { return $v === (int)$v && !($v === (float)$v); }
 class Q extends P { function sub() { $this->p = $this->p + 1; echo $this->p, "\n"; } }
 class M { private $data = ["x" => 1]; function __get($n) { echo "get $n\n"; return $this->data[$n] ?? 0; } function __set($n, $v) { echo "set $n\n"; $this->data[$n] = $v; } function t() { $this->x = $this->x + 1; echo $this->x, "\n"; } }
 $p = new P; $p->run(); $q = new Q; $q->sub(); $q->run(); (new M)->t(); $p = null; echo "end\n";`},
+	{"chainarrays", `<?php class D { function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }
+function show($a) { foreach ($a as $k => $v) { echo $k, "=", is_null_($v) ? "N" : $v, " "; } echo "\n"; }
+function is_null_($v) { return $v === null; }
+function run() { $a = [5, 6, 7, 8]; $s = 0; for ($i = 0; $i < 4; $i++) { $s = $s + $a[$i]; $a[$i] = $s % 10; } show($a); echo $s, "\n";
+$b = $a; for ($i = 0; $i < 4; $i++) { $b[$i] = $b[$i] + 1; } show($a); show($b);
+$m = ["x" => 1, "y" => 2]; $ks = "x"; for ($i = 0; $i < 3; $i++) { $m[$ks] = $m[$ks] + $i; } show($m);
+$r = [1, 2, 3]; $ref = &$r[1]; for ($i = 0; $i < 3; $i++) { $r[$i] = $r[$i] * 10; } echo $ref, "\n"; show($r);
+$alias = [1, 2]; $al = &$alias; for ($i = 0; $i < 2; $i++) { $alias[$i] = $alias[$i] + 5; } show($al);
+$o = [new D(1), 2, 3]; for ($i = 0; $i < 3; $i++) { $o[$i] = $i; } echo "after o\n"; show($o);
+$g = [1, 2, 3]; for ($i = 0; $i < 5; $i++) { $g[$i] = $i * 2; } show($g); $h = []; for ($i = 3; $i >= 0; $i--) { $h[$i] = $i; } show($h);
+$n = [1, 2]; for ($i = 0; $i < 3; $i++) { $n[$i] = $n[$i] + 1; } show($n);
+$u = [1, 2]; for ($i = 0; $i < 2; $i++) { $u[$i] = $undef; } show($u); $f = [1.5, 2.5]; $fk = 0; for ($i = 0; $i < 2; $i++) { $f[$fk] = $f[$fk] + 1; } show($f);
+$sk = ["10" => "a", "b" => "c"]; $k1 = "10"; $k2 = "b"; for ($i = 0; $i < 2; $i++) { $sk[$k1] = $sk[$k1] . $i; $sk[$k2] = $i; } show($sk);
+$nest = [[1], 2]; for ($i = 0; $i < 2; $i++) { $nest[$i] = $i; } show($nest); $s2 = "str"; for ($i = 0; $i < 2; $i++) { $s2[$i] = "X"; } echo $s2, "\n";
+$big = [9223372036854775806 => 0]; $bk = 9223372036854775806; for ($i = 0; $i < 2; $i++) { $big[$bk] = $big[$bk] + 1; } show($big); }
+run(); echo "end\n";`},
+	{"chainassoc", `<?php class D { function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }
+function run() { $keys = ["a", "b", "c", "d"]; $m = ["a" => 1, "b" => 2, "c" => 3, "d" => 4]; $s = 0;
+for ($i = 0; $i < 8; $i++) { $k = $keys[$i % 4]; $m[$k] = $m[$k] + $i; $s = $s + $m[$keys[($i + 1) % 4]]; } echo $s, " ", $m["a"], $m["b"], $m["c"], $m["d"], "\n";
+$v = [10, 20, 30]; $t = 0; for ($i = 0; $i < 5; $i++) { $x = $v[$i % 4]; $t = $t + $x; } echo $t, "\n";
+$w = [1.5 => "f", 2 => "two"]; $fk = 1.7; for ($i = 0; $i < 2; $i++) { $y = $w[$fk + $i]; echo $y, "\n"; }
+$z = ["" => "empty", 0 => "zero"]; $nk = null; for ($i = 0; $i < 2; $i++) { $q = $z[$i == 0 ? $nk : $i - 1]; echo $q, "\n"; }
+$nest = [[1, 2], [3, 4]]; for ($i = 0; $i < 2; $i++) { $row = $nest[$i % 2]; echo $row[1], "\n"; }
+$objs = [new D(1), new D(2)]; for ($i = 0; $i < 2; $i++) { $o = $objs[$i % 2]; echo $o->n, "\n"; } $objs = null; echo "after objs\n"; $o = null; echo "after o\n";
+$hold = new D(3); for ($i = 0; $i < 2; $i++) { $hold = $keys[$i]; } echo $hold, "\n";
+$arrv = [1, 2]; for ($i = 0; $i < 2; $i++) { $arrv = $i; } echo $arrv, "\n"; $refd = 1; $rr = &$refd; for ($i = 0; $i < 2; $i++) { $refd = $keys[$i]; } echo $rr, "\n";
+$str = "hello"; for ($i = 0; $i < 3; $i++) { $c = $str[$i % 5]; echo $c; } echo "\n"; $nul = null; for ($i = 0; $i < 2; $i++) { $c = $nul[$i]; } echo "done\n"; }
+run(); echo "end\n";`},
+	{"chainforeach", `<?php class D { public $p = 1; public $q = "x"; function __construct(public $n = 0) {} function __destruct() { echo "~", $this->n, "\n"; } }
+function gen() { for ($i = 0; $i < 3; $i++) { yield "g$i" => $i * 2; } }
+function run() { $a = [3 => "c", "k" => "v", 7 => 1.5, -2 => true, "0" => null]; foreach ($a as $k => $v) { echo $k, ":", $v === null ? "N" : ($v === true ? "T" : $v), " "; } echo "\n";
+$s = 0; foreach ([1, 2, 3, 4] as $v) { $s = $s + $v; if ($v == 2) { continue; } $s = $s * 2; } echo $s, "\n";
+$h = [1, 2, 3, 4, 5]; unset($h[1]); unset($h[3]); $t = 0; foreach ($h as $k => $v) { $t = $t + $k * $v; } echo $t, "\n";
+$m = [1, 2, 3]; foreach ($m as $k => $v) { $m[$k + 3] = $v; if ($k == 1) { $m[0] = 99; } } echo $m[0], $m[3], $m[5], "\n";
+$e = []; foreach ($e as $v) { echo "never"; } $x = 5; $r = [1, 2]; $r[1] = &$x; foreach ($r as $v) { echo $v; } echo "\n";
+$n = [[1, 2], [3]]; foreach ($n as $k => $v) { echo $k, "=", $v[0]; } echo "\n"; $o = [new D(1), new D(2)]; foreach ($o as $v) { echo $v->n; } echo "\n"; $v = null; $o = null; echo "after o\n";
+foreach (gen() as $k => $v) { echo $k, $v; } echo "\n"; foreach (new D(3) as $k => $v) { echo $k, $v; } echo "\n";
+$b = [1, 2, 3, 4]; foreach ($b as $v) { if ($v == 3) { break; } echo $v; } echo "|", $v, "\n"; $c = [1, 2, 3]; foreach ($c as &$w) { $w = $w * 3; } unset($w); foreach ($c as $k => $v) { echo $v; } echo "\n";
+$keep = new D(4); $z = ["a" => 1]; foreach ($z as $keep) { } echo "after keep\n"; $only = ["p" => 1, "q" => 2]; foreach ($only as $k => $unused) { echo $k; } echo "\n";
+$big = []; for ($i = 0; $i < 40; $i++) { $big[$i] = $i; } $u = 0; foreach ($big as $k => $v) { $u = $u + $v * $k; } echo $u, "\n"; }
+run(); echo "end\n";`},
 	{"undefined", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $s = $u + 1; d($s); $t = 2 * $w; d($t); if ($q < 3) { echo "lt\n"; } $z++; d($z); $y--; d($y); } run();`},
 	{"references", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } elseif ((int)$v === $v) { echo "i", $v; } else { echo "?", $v; } echo "\n"; } function run() { $i = 0; $r = &$i; for ($k = 0; $k < 5; $k++) { $i = $i + 2; $r = $r * 2; $r++; } d($i); d($r); $a = [1, 2]; $e = &$a[0]; $e = $e + 5; $e++; d($a); } run();`},
 	{"destructors", `<?php class D { function __construct(public $n) {} function __destruct() { echo "~", $this->n, "\n"; } }
@@ -154,7 +195,10 @@ function run() { $i = 1; $o = mk(1); $x = $o->n + $i; echo "a\n"; $o = $i + $x; 
 // constants, into a variable and into a branch. floatedges applies
 // every quickened float operation to every pair of 20 integer and float
 // values around the edges of both types, once into a variable and once
-// into a branch; it runs on the 64-bit and the 32-bit profile.
+// into a branch; it runs on the 64-bit and the 32-bit profile. floatloop
+// does the same inside a loop that stays in the fast chain, so the chain's
+// own float block runs: constant left operands, <=, the operations it hands
+// to numericBinary and stored comparisons.
 var quickSampledPrograms = []struct{ name, src string }{
 	{"intedges", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
 function pair($a, $b) { $r = $a + $b; d($r); $r = $a - $b; d($r); $r = $a * $b; d($r); $r = $a & $b; d($r); $r = $a | $b; d($r); $r = $a ^ $b; d($r); try { $r = $a % $b; d($r); } catch (DivisionByZeroError $e) { echo "div0\n"; } $r = $a < $b; d($r); $r = $a <= $b; d($r); $r = $a == $b; d($r); $r = $a != $b; d($r); $r = $a === $b; d($r); $r = $a !== $b; d($r); if ($a < $b) { echo "lt"; } if ($a <= $b) { echo "le"; } if ($a == $b) { echo "eq"; } if ($a != $b) { echo "ne"; } if ($a === $b) { echo "id"; } if ($a !== $b) { echo "ni"; } $r = $a + 1; d($r); $r = 1 - $a; d($r); $r = $a * 3; d($r); $r = $a % 7; d($r); try { $r = 7 % $b; d($r); } catch (DivisionByZeroError $e) { echo "div0\n"; } if ($a < 2) { echo "c"; } if (0 == $b) { echo "z"; } $a++; d($a); $b--; d($b); echo "\n"; }
@@ -163,6 +207,9 @@ run();`},
 	{"floatedges", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
 function pair($a, $b) { $r = $a + $b; d($r); $r = $a - $b; d($r); $r = $a * $b; d($r); $r = $a < $b; d($r); $r = $a <= $b; d($r); $r = $a == $b; d($r); $r = $a != $b; d($r); $r = $a === $b; d($r); $r = $a !== $b; d($r); if ($a < $b) { echo "lt"; } if ($a <= $b) { echo "le"; } if ($a == $b) { echo "eq"; } if ($a != $b) { echo "ne"; } if ($a === $b) { echo "id"; } if ($a !== $b) { echo "ni"; } echo "\n"; }
 function run() { $inf = 1e308 * 10; $nan = $inf - $inf; $nz = -1 * 0.0; $vals = [0, 1, -1, 2, 9007199254740993, -9007199254740993, 9223372036854775807, 0.0, $nz, 1.0, 1.5, -2.25, 0.1, 9007199254740992.0, 9.2233720368547758e18, 1e308, 5e-324, $inf, -$inf, $nan]; foreach ($vals as $a) { foreach ($vals as $b) { pair($a, $b); } } $s = 0.1; for ($i = 0; $i < 30; $i++) { $x = $i * 0.3; $s = $s + $x; if ($x < $s) { $s = $s - 0.7; } $s = $s * 1.01; } d($s); }
+run();`},
+	{"floatloop", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
+function run() { $inf = 1e308 * 10; $nan = $inf - $inf; $nz = -1 * 0.0; $vals = [0, 1, -1, 2, 9007199254740993, 9223372036854775807, -9223372036854775807, 0.0, $nz, 1.5, -2.25, 0.1, 9.2233720368547758e18, 1e308, 5e-324, $inf, -$inf, $nan]; $o = []; $n = 0; $c = 0; foreach ($vals as $a) { foreach ($vals as $b) { $r = $a + $b; $o[$n] = $r; $n++; $r = $a - $b; $o[$n] = $r; $n++; $r = $a * $b; $o[$n] = $r; $n++; $r = 1.5 + $b; $o[$n] = $r; $n++; $r = 0.5 * $a; $o[$n] = $r; $n++; $r = $a < $b; $o[$n] = $r; $n++; $r = $a <= $b; $o[$n] = $r; $n++; $r = $a == $b; $o[$n] = $r; $n++; $r = $a != $b; $o[$n] = $r; $n++; $r = $a === $b; $o[$n] = $r; $n++; $r = $a !== $b; $o[$n] = $r; $n++; if ($a <= $b) { $c++; } if ($a == $b) { $c = $c + 2; } if ($a != $b) { $c = $c + 3; } if (2.5 < $b) { $c = $c + 5; } } } d($c); foreach ($o as $v) { d($v); } }
 run();`},
 }
 
@@ -279,6 +326,10 @@ func TestVMQuickenedCancelledMidRun(t *testing.T) {
 		`<?php function run() { $i = 0; $s = 0; do { $s = $s + $i; echo $i, ","; $i = $i + 1; } while ($i < 12); $j = 0; do { echo "j"; $j++; } while ($j != 6); return $s; } echo run();`,
 		// The same loops on floats and on an integer compared with a float.
 		`<?php function run() { $i = 0.0; $s = 0.5; do { $s = $s + $i; echo $i, ","; $i = $i + 0.5; } while ($i < 6); $j = 0; do { echo "j"; $j = $j + 1.0; } while ($j != 6); return $s; } echo run();`,
+		// Array element reads and writes in a loop that runs in the chain.
+		`<?php function run() { $a = [1, 2, 3, 4, 5, 6]; $s = 0; $i = 0; do { $s = $s + $a[$i % 6]; $k = $i % 6; $a[$k] = $s % 100; echo $s, ","; $i = $i + 1; } while ($i < 12); return $s; } echo run();`,
+		// A foreach over an array that runs in the chain.
+		`<?php function run() { $a = []; for ($i = 0; $i < 12; $i++) { $a[$i] = $i * 3; } $s = 0; foreach ($a as $k => $v) { $s = $s + $v + $k; echo $s, ","; } return $s; } echo run();`,
 		// Calls in a loop: the fused prologue and arguments around the
 		// Call's own poll.
 		`<?php function add($a, $b) { echo $a, ","; return $a + $b; } function run() { $i = 0; $s = 0; do { $s = add($s, $i); $i = $i + 1; } while ($i < 12); $j = 0; do { echo "j"; $j++; } while ($j != 6); return $s; } echo run();`,
@@ -428,7 +479,7 @@ func TestVMFastOpsMatchFastBinary(t *testing.T) {
 								op.code = fCmp // the comparison stored as a bool
 								op.alt = 1
 							}
-							fn := &vmFunction{nvals: 3, fast: []fastOp{op, {code: fExit, pc: 10, npc: 10}, {code: fExit, pc: 20, npc: 20}}, fastAt: []int32{1}, quick: []vmInstr{{op: opFast}}}
+							fn := &vmFunction{nvals: 3, fast: []fastOp{op, {code: fExit, pc: 10, npc: 10}, {code: fExit, pc: 20, npc: 20}}, fastAt: []int32{1}, quick: []vmInstr{{op: opFast}}, fastChecks: []fastCheck{{}}}
 							if constant {
 								fn.fast[0].y = 0
 							}
@@ -471,6 +522,35 @@ func TestVMFastOpsMatchFastBinary(t *testing.T) {
 // straight line and a tail hanging off a loop are not, a self-loop, a loop
 // through the alt of a Branch and of a Branch against a constant, and two
 // loops sharing an operation are.
+// TestVMFastEntriesNotDeclined pins that a chained loop is entered, not
+// declined: floatloop builds arrays in temporaries before its foreach, and
+// those registers hold the iterator's array inside the loop. A check list
+// covering the whole function declined every one of its entries.
+func TestVMFastEntriesNotDeclined(t *testing.T) {
+	var src string
+	for _, p := range quickSampledPrograms {
+		if p.name == "floatloop" {
+			src = p.src
+		}
+	}
+	if src == "" {
+		t.Fatal("floatloop is missing")
+	}
+	declined := 0
+	fastDeclined = func() { declined++ }
+	defer func() { fastDeclined = nil }()
+	p := phpProgramWidth(t, src, 64)
+	if chainEntries(p) == 0 {
+		t.Fatal("floatloop has no chain entry")
+	}
+	if r := p.Run(vmConfig(t, 64)); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	if declined != 0 {
+		t.Fatalf("%d chain entries declined", declined)
+	}
+}
+
 func TestFastCycles(t *testing.T) {
 	op := func(code uint8, next, alt int32) fastOp { return fastOp{code: code, next: next, alt: alt} }
 	ops := []fastOp{
