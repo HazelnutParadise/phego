@@ -1258,32 +1258,7 @@ chain:
 			var fr float64
 			var cond, ok bool
 			var kind valueKind
-			if (x.kind == valueFloat || x.kind == valueInt) && (y.kind == valueFloat || y.kind == valueInt) {
-				g, k := x.floating, y.floating
-				if x.kind == valueInt {
-					g = float64(x.integer)
-				}
-				if y.kind == valueInt {
-					k = float64(y.integer)
-				}
-				ok = true
-				switch op.gen {
-				case fAdd:
-					fr, kind = g+k, valueFloat
-				case fSub:
-					fr, kind = g-k, valueFloat
-				case fMul:
-					fr, kind = g*k, valueFloat
-				case fLtBr:
-					cond, kind = g < k, valueBool
-				case fLeBr:
-					cond, kind = g <= k, valueBool
-				default:
-					fr, cond, kind, ok = numericBinary(bytecode.BinaryOp(op.bop), x, y)
-				}
-			} else {
-				fr, cond, kind, ok = numericBinary(bytecode.BinaryOp(op.bop), x, y)
-			}
+			fr, cond, kind, ok = numericBinary(bytecode.BinaryOp(op.bop), x, y)
 			if !ok {
 				break chain
 			}
