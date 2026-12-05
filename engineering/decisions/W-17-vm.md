@@ -1011,6 +1011,45 @@ main `d27ca59` 對 `1a6f402`（run 47405790736，amd64 是 Xeon 6975P）：
 
 幾何平均快 1.9% 與 4.5%。float 在 arm64 慢 2.3%，從加入陣列讀寫的 `aee950c` 開始（run 47399747978），推測是快速路徑的 `switch` 變大，沒有確認；本機（Apple M3）和 main 交替量 float、arith、call，沒有變慢。generator 剩下的約 1% 是走訪 generator 時每一圈多一次分派：先分派到入口，再跳回原本的 IterNext，在知道迭代器型別之前避不開。
 
+### 第三批：float 的退步與 amd64 的位置效應
+
+專案負責人要求先找出原因再合併第三批。
+
+**float 在 arm64 慢 2.3%：快速路徑的函式膨脹。** 比較 `d27ca59` 與 `1a6f402` 的 amd64 機器碼：陣列、Store、`foreach` 的操作內聯進 `runFast` 之後，它從 4,967 bytes 變成 9,305 bytes，堆疊區域從 216 bytes 變成 688 bytes，整數與浮點路徑上的值被擠到堆疊上。試過三種寫法：
+
+| 寫法 | commit | 結果 |
+|---|---|---|
+| 浮點的加減乘與 `<`、`<=` 直接寫在 `runFast` 裡，放在整數路徑之後 | `7c121dc` | arm64 float −11.5%，amd64（Xeon 6975P）arith +8.2%（run 47464944120） |
+| 讓兩個運算元指標只活在一般路徑裡 | `6cb7c11` | arm64 float +12.8%，amd64 generator +12%～+24%（run 47467102900），已還原 |
+| 陣列讀寫、Store、`foreach` 五種操作改由不內聯的 `fastOther` 處理，`runFast` 只留一個呼叫點；浮點保留在 `runFast` 裡 | `c54f34d` | `runFast` 回到 5,710 bytes、堆疊 240 bytes（amd64），arm64 是 4,528 bytes、216 bytes |
+
+main `d27ca59` 對 `c54f34d`（run 47469884930）在 arm64 上：float 沒有差異，arith +1.1%，recursion +1.0%，generator +0.7%，陣列三項快 13%～50%。
+
+**amd64 的退步來自程式碼位置，不是第三批的程式碼。** `c54f34d` 在 Xeon 8573C 上 float +10.5%、call +8.6%、arith +7.0%、method +5.5%，而 call 與 method 的迴圈不會進快速路徑。依序排除：
+
+1. 對齊：head 的指令迴圈從 64 bytes 邊界平移了 32 bytes。`7ffcff4` 補一個小函式讓它回到邊界，Xeon 6975P 上 call 仍 +4.5%、float +8.4%（runs 47472195947、47472205370）。只差這 32 bytes 的對照（run 47472214949，EPYC 9V74）有快有慢：call +4.0%、recursion +3.9%、method −3.9%、closure −4.5%。已還原（`e9a4768`）。
+2. 指令迴圈本身：`90216bd` 把 `foreach` 入口的迭代器檢查移進 `runFast`，指令迴圈和 main 逐條相同，只差相對位址。退步還在：EPYC 7763 上 method +9.4%、generator +5.3%，Xeon 6975P 上 float +9.3%、call +8.1%（runs 47474350605、47474357692），而 arm64 的 generator 從 +0.7% 變成 +2.1%。已還原（`ac90d61`）。
+3. 逐個函式比對 main 與 head 的 amd64 機器碼（忽略位址）：call、method 會執行的函式，包括指令迴圈、`push`、`retSimple`、`quickPrologue`、`quickArgs`，全部逐條相同。變了的只有 `runFast`、`arrayOverwrite`、新增的快速路徑函式，以及建 Program 時才跑的 `buildFast`、`fastCycles`。head 和 main 的差別只剩位置：快速路徑的程式碼變大，把後面的函式往後推了約 10,900 bytes。
+4. 直接驗證：分支 `codex/w17-layout-probe` 的 `607e162` 是 main 加一個只在建 Program 時跑一次的函式，大小調到讓指令迴圈落在和 head 相同的 amd64 位址（`0x795ae0`），執行的每一條指令都是 main 的。它對 main 量到（runs 47476481047、47476489020、47476496050）：
+
+| 工作量 | Xeon 6975P（兩次） | EPYC 7763 | arm64（三次） |
+|---|---|---|---|
+| call | +8.5%、+8.6% | +8.4% | +0.2%～+0.3% |
+| method | +5.8%、+5.9% | +2.4% | −0.4%～−0.2% |
+| float | +5.2%、+5.1% | −1.0% | 沒有差異 |
+| closure | +2.9%、+2.8% | +7.6% | −0.4%～+0.1% |
+| recursion | +2.5%、+2.3% | +4.2% | 沒有差異～+1.3% |
+| arith | −4.1%、−4.3% | −9.9% | 沒有差異 |
+| array_rw | +3.9%、+4.2% | +3.0% | 沒有差異～+0.4% |
+
+只移動位置，main 自己就出現和 head 同樣大小的 call、method、float 退步（head 在 Xeon 6975P 上是 call +8.1%、method +6.2%、float +9.3%）。這些 amd64 的數字量的是指令擺放的位置，不是程式做了多少事。arm64 上位置的影響小得多，但 recursion 也會因此 +1.3%，空程式 +1.0%～+1.7%。
+
+結論：
+
+- 第三批在 amd64 上量到的 call、method、closure、float 退步，和只平移 main 的結果相同，不是第三批的程式碼造成的。改程式碼去抵消位置效應只會在別的 CPU、別的工作量上換一個退步（`b862aa9`、`7ffcff4`、`90216bd` 三次都是如此）。
+- 之後判斷一個改動在 amd64 上是否變慢，要和「只平移位置的 main」比，或至少在兩種以上的 amd64 CPU 上方向一致才算數。
+- arm64 剩下的 arith +1.1%、recursion +1.0%、generator +0.7% 也在只平移位置的對照範圍內（recursion +1.3%），沒有看到超出位置效應的退步。
+
 ### 獨立審查
 
 dispatch 的前兩層沒有重新嘗試：專案記憶記錄 2026-11-28 時 agy 的 Opus 額度用完、Codex 沒有符合條件的模型。兩次審查都由內建的 Opus 在全新的 context 裡做，只拿到需求與程式碼。
