@@ -94,6 +94,10 @@ const (
 	// or key goes to (a variable with IterLocation, a register otherwise).
 	fIterNext
 	fIterKey
+	// fCall is [Load]... [Push]... Call of a leaf function (vm_leaf.go): k
+	// indexes the program's fastCalls, dst is the Call's destination
+	// register and n counts the caller's and the callee's instructions.
+	fCall
 )
 
 type fastOp struct {
@@ -129,6 +133,11 @@ type fastCheck struct {
 // chain fails its checks. Tests set it from sequential tests only.
 var fastDeclined func()
 
+// leafDeclined, when set by a test, is called each time an fCall takes the
+// plain path, and leafTurnedOff each time a run turns an fCall off. Tests
+// set them from sequential tests only.
+var leafDeclined, leafTurnedOff func()
+
 // fastDecline reports a failed entry check at pc.
 func fastDecline(pc int) (int, int) {
 	if fastDeclined != nil {
@@ -148,7 +157,7 @@ const (
 
 // buildFast decodes f.quick into f.fast and marks the entries. It runs
 // after quicken has formed the sequences and reads nothing else.
-func (f *vmFunction) buildFast(consts []value) {
+func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, calls *[]fastCall) {
 	if len(f.quick) == 0 || &f.quick[0] == &f.code[0] {
 		return // nothing was quickened
 	}
@@ -338,6 +347,34 @@ func (f *vmFunction) buildFast(consts []value) {
 				continue
 			}
 			op.code, op.n, op.y, op.dst, op.npc = fElemGet, 2, int32(get.c), int32(get.a), int32(pc)+2
+		case opQuickArgs:
+			// [Load]... [Push]... Call of a leaf with as many arguments as
+			// it has parameters. The Loads' registers, which the Pushes
+			// send and kill, are left unwritten, as quickArgs leaves them.
+			k := int(q.a)
+			if pc+2*k >= len(f.code) {
+				continue
+			}
+			call := &f.code[pc+2*k]
+			if call.op != bytecode.OpCall || call.aux != 0 || call.nkill != 0 || int(call.b) >= len(leaves) {
+				continue
+			}
+			lf := leaves[call.b]
+			if lf == nil || int(call.c) != k || k != lf.params || 2*k+1+lf.steps > math.MaxUint8 || !temp(call.a) {
+				continue
+			}
+			args := make([]int32, k)
+			ok := true
+			for i := 0; i < k && ok; i++ {
+				load := &f.code[pc+i]
+				args[i], ok = local(load.b)
+				ok = ok && temp(load.a)
+			}
+			if !ok {
+				continue
+			}
+			*calls = append(*calls, fastCall{leaf: lf, args: args})
+			op.code, op.n, op.dst, op.k, op.npc = fCall, uint8(2*k+1+lf.steps), int32(call.a), int64(len(*calls)-1), int32(pc+2*k+1)
 		case bytecode.OpArraySet:
 			flags := bytecode.ArrayWriteFlags(q.aux)
 			if _, result := bytecode.ArraySetResult(q.aux); result {
@@ -460,6 +497,14 @@ func (f *vmFunction) buildFast(consts []value) {
 			// The loop checks the iterator itself before it calls
 			// runFast (see the opFast case of vmState.loop).
 			entry.a = uint32(op.x) + 1
+		}
+		if op.code == fCall {
+			// The chain leaves an fCall it does not take (vm_leaf.go) on
+			// an operand check, and the loop would then run the plain
+			// Loads and Call at the entry. c tells it to run the quickened
+			// call instead, as it did before batch four: no check of that
+			// call is the one the fCall failed.
+			entry.c = 1
 		}
 		quick[op.pc] = entry
 		entries++
@@ -876,6 +921,31 @@ func (s *vmState) fastOther(win []value, op *fastOp) bool {
 	case fArraySet:
 		return s.fastArraySet(win, op)
 	}
+	// fCall is tested after the switch, not as one of its cases: a case
+	// made the compiler reorder the switch so that fArraySet and fElemGet
+	// no longer fall through, which cost array_rw 6% on two amd64 CPUs
+	// (W-17 stage 9B batch four).
+	if op.code == fCall {
+		return s.fastCall(win, op)
+	}
+	return false
+}
+
+// fastCall runs fCall: the leaf call, or false (reported to leafDeclined)
+// where the plain call has to make it.
+func (s *vmState) fastCall(win []value, op *fastOp) bool {
+	// An fCall this run turned off ends the chain where the Call did
+	// before batch four, without trying the leaf (vm_leaf.go).
+	if m := s.leafMiss; m != nil && m[op.k].off {
+		return false
+	}
+	if s.fastCallLeaf(win, op) {
+		return true
+	}
+	if leafDeclined != nil {
+		leafDeclined()
+	}
+	s.leafRefused(op.k)
 	return false
 }
 
@@ -1011,7 +1081,7 @@ chain:
 			}
 			op = &ops[op.next]
 			continue
-		case fElemGet, fIterNext, fIterKey, fStore, fArraySet:
+		case fElemGet, fIterNext, fIterKey, fStore, fArraySet, fCall:
 			if !s.fastOther(win, op) {
 				break chain
 			}

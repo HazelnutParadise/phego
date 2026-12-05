@@ -46,7 +46,7 @@ func (s *vmState) loop() {
 			if plainNext || in.a != 0 && regs[in.a-1].kind != valueArray {
 				// runFast left the chain here on an operand check.
 				plainNext = false
-				in = &f.code[pc]
+				in = f.plainAt(in, pc)
 				goto again
 			}
 			npc, how := s.runFast(f, pc)
@@ -57,7 +57,7 @@ func (s *vmState) loop() {
 				in = &f.fn.quickBase[pc]
 				goto again
 			case fastPlain:
-				in = &f.code[pc]
+				in = f.plainAt(in, pc)
 				goto again
 			case fastGuard:
 				plainNext = true
