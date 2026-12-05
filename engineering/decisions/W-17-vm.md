@@ -1173,6 +1173,89 @@ main `6fb439b` 對 `6d97199`（run 46399811121）每個元素的時間與對 `ph
 
 回報不支援的 9 項是三個程式各三種模式：`compound_assign.php` 第 61 行與 `compound_assign_undefined.php` 第 34 行對陣列元素做複合指定，`isset_unset.php` 第 22 行做巢狀的 `unset`。它們留在分母裡，等之後的階段補上。
 
+### 第四批：迴圈裡的葉函式呼叫進入快速路徑
+
+REQ-001、REQ-025、REQ-026。T-029～T-032 維持 `not_run`。
+
+**做法。** `$s = add($s, $i)` 這樣一次呼叫，原本要經過約 21 次指令分派：呼叫端的 Load、Push、Call，被呼叫端的開頭、本體、Return，再加上 Store。而且每圈都在 Call 離開快速路徑，迴圈的其他部分也跟著回到一般路徑。
+
+第四批把「葉函式」的呼叫做成快速路徑裡的一個操作 `fCall`（`internal/runtime/vm_leaf.go`）。葉函式是指加速後的程式碼只有開頭（Locals 與參數的 Store）、寫進暫存器的數字運算與比較，以及一個 Return（可以先經過一次 Load）的函式。`leafOf` 在建 Program 時判斷，並且一次決定本體每個運算元在那個時間點讀的是哪個引數（呼叫端的變數）或哪個暫存值，途中照每條指令的 kill 把暫存器標成已失效。`fastCallLeaf` 執行時直接讀呼叫端的變數，最多四個暫存值放在 Go 的堆疊上，不建 frame、不複製引數，也不用事後清理。
+
+這樣的本體只要拿到的都是純量，PHP 程式能觀察到的就只有它的結果：它不發警告、不丟例外、不跑解構子、不寫呼叫端的變數，也不檢查取消。其他每一種情況都在改動任何東西之前退回一般的呼叫：
+
+| 一般呼叫會做、而 fCall 要保持一致的事 | fCall 的做法 |
+|---|---|
+| 步數 | 呼叫端的 Load、Push、Call 與被呼叫端的每一條指令都計入 `op.n`。`runFast` 的步數檢查不會落在中間，這是快速路徑既有的規則 |
+| frame 層數與呼叫次數上限 | 和 `push` 用同樣的條件判斷，超過就走一般呼叫，由它用同樣的訊息失敗。成功時和 `push` 一樣 `x.calls++` |
+| 取消 | Call 在進入 frame 後檢查、Return 在離開後檢查。fCall 改動任何東西之前先看 context，已取消就走一般呼叫，在 Call 的檢查點看到。呼叫進行中的幾奈秒內到達的取消，會在下一個檢查點看到，等同於在 Return 的檢查之後到達。呼叫本身不輸出、不呼叫宿主程式碼，不可能觸發取消 |
+| 停止、待處理的呼叫、進入資訊 | `s.stopped()`、`s.entering`、`s.into`、`s.calls` 任何一項不是空的，就走一般呼叫 |
+| `static::` | `push` 為被呼叫端設定 called scope，返回時還原成呼叫端的。fCall 保留呼叫端的 |
+| 引數 | undefined 的引數在 Load 時要警告，陣列與物件要被參數持有，所以都走一般呼叫。參考、字串、null、bool 照一般呼叫的轉換規則，運算元不是兩個數字就由 `numericBinary` 退回 |
+| 運算 | 溢位、除以零、`% -1`、32 位元寬度超出範圍，全部走一般呼叫 |
+| 呼叫端的目的暫存器 | 原本放著陣列或物件就走一般呼叫，由它釋放舊值 |
+
+**沒有移動或拿掉任何安全檢查。** frame 層數、呼叫次數、取消與停止的判斷都在 fCall 的開頭照 `push` 與 Call 的順序做一次，判斷不成立就整個交給一般呼叫，所以一般呼叫的每一項檢查都還在原位。`TestVMLeafCallGuards` 對每個退回條件單獨呼叫 `fastCallLeaf`，確認它拒絕、而且拒絕後視窗、步數、呼叫次數都沒變。
+
+**驗證。**
+
+- `TestVMLeafCallsMatchPlain`：快速路徑、`unchained`、`unquickened` 三種執行方式，在 64 與 32 位元下、每一個步數上限（長程式抽 700 個）與已取消的 context 下逐位元組比對。
+- `TestVMLeafCallLimits`：frame 上限 1～5 乘以 38 種呼叫次數上限。`TestVMLeafCallsCancelledMidRun`：每次輸出時取消。`TestVMLeafShapes` 固定測試程式裡哪些函式是葉函式。
+- `leafcalls`、`leafedges`、`leafloop` 三個程式在 amd64 與 arm64 的固定映像中和 PHP 8.5.12 逐位元組相同。
+- 每個退回條件都做了突變測試。拿掉後測試會失敗的有：停止、進入資訊、`into`、層數、呼叫次數、`x.calls++`、待處理呼叫、取消、目的暫存器、undefined 引數、陣列引數、三種溢位、32 位元範圍。仍會通過的有三項，都是編譯器產生不出來的形狀：被 kill 的暫存器不再當成有值、`into.this`、`% -1`（Go 與 PHP 的結果都是 0）。
+
+**獨立審查。** Codex 的審查額度仍然用完，所以改由 Opus 在全新的 context 裡審查 `0b7610c`，只拿到需求和程式碼。它另外寫了 25 個對照程式，在兩種寬度下比對了每一個步數上限、層數 1～4 乘以呼叫次數 1～40，以及已取消的 context，全部一致，沒有找到行為差異。它找到的問題都修在 `c9f90f0`：
+
+- 中高：undefined 與陣列引數的檢查沒有測試守住。原本的程式碼是對的，但只要函式本體會用到那個引數，運算失敗本身就會退回，所以拿掉檢查測試也不會失敗。新增的 `pass` 系列程式會回傳一個本體沒讀過的引數，現在拿掉任何一項檢查，測試都會失敗。
+- 中：Return 經過 Load 的路徑一次都沒被測試跑到。`pass` 也補上了這一條。
+- 低：停止只看 `x.stop.kind`，改成和 `fastArraySet` 一樣用 `s.stopped()`。被 kill 的參數暫存器現在也不再當成有值。
+- 成本更低的做法：原本要把引數複製到值堆疊頂端的暫存視窗、事後再清掉，審查者建議改成建 Program 時就決定每個運算元讀哪裡。採用之後，call 在 Xeon 6975P 再快 14.5%，arm64 再快 12.6%（run 47521601245）。
+
+**量到的退步與處理。** 照第三批定下的規則，amd64 的退步要和「只平移位置的 main」比，或至少在兩種 amd64 CPU 上方向一致才算數。
+
+1. recursion、method、closure、generator 都不會呼叫 fCall，卻在 EPYC 7763 上分別 +11.0%、+7.3%、+8.4%、+4.7%（run 47523698059），recursion 在 Xeon 6975P 上 +3.1%，在 arm64 三次都是 +0.6%～+0.7%。三種 CPU 方向一致，所以要查。
+2. 第一個差別是 `vmFunction` 多了 32 bytes 的欄位，`push` 讀的 `required`、`nelems`、`typed`、`captures` 都往後移了。先把欄位搬到最後（`dc3f1d3`），再把葉函式的資料整個搬到 `Program`（`bfa2fa8`），用函式編號與 `op.k` 查表，`vmFunction` 就和 main 一樣大。
+3. 比對 amd64 機器碼（忽略位址）：這些工作量會執行的 `loop`、`push`、`retSimple` 和 main 逐條相同，剩下的差別只有位置。分支 `codex/w17-leafpos-probe` 的 `8229fc6` 是 main 加上依架構調整大小的填充函式，讓 `push`、`runFast`、`loop` 在 amd64 與 arm64 上都落在和 `bfa2fa8` 相同的位址。它對 main 在 arm64 上量到 float +1.7%、array_rw +1.5%、array_foreach +1.4%、generator +0.9%、recursion +0.35%（run 47526170377）。`bfa2fa8` 對它在 arm64 上，call 以外的差異都不超過 0.44%（run 47526179724）。也就是說，這些工作量的退步是位置效應。
+4. 唯一超出位置效應的是 amd64 的 array_rw：EPYC 9V74 對 main +6.5%，EPYC 9V45 對探測分支 +6.3%。原因是 fCall 成為 `fastOther` switch 的一個 case 之後，編譯器重排了 switch，fArraySet 與 fElemGet 的呼叫從直接往下走的路徑被移到跳轉目標。`4e8ba50` 改在 switch 之後才判斷 fCall，交給 `fastCall` 處理，switch 的機器碼在 amd64 與 arm64 上都和 main 相同。
+
+採用的 `4e8ba50` 對 main 跑了兩次（runs 47528395934、47528407991，兩次都是 Xeon 6975P）：
+
+| 工作量 | Xeon 6975P | arm64 |
+|---|---|---|
+| call | −59.7%、−59.8% | −66.5%、−66.4% |
+| array_assoc | 沒有差異 | −1.6%、−1.5% |
+| arith | −1.1%、−1.2% | +0.1%、沒有差異 |
+| concat | −1.2%、−1.1% | +0.4%、+0.5% |
+| float | +1.9%、+2.0% | +1.6%、+1.5% |
+| array_rw | +2.2%、+1.8% | 沒有差異、+0.8% |
+| generator | −0.7%、−0.5% | +0.4%、+0.7% |
+| recursion、method、closure | −0.8%～+0.7% | −0.3%～沒有差異 |
+
+float 與 array_rw 會執行的 `runFast`、`fastArraySet`、`fastElemGet`、`numericBinary`、`arrayOverwrite`、`loop`、`push`，機器碼都和 main 逐條相同。`fastOther` 只在 switch 沒命中的路徑多一次比較。剩下的 +1.5%～+2.2% 落在探測分支量到的位置效應範圍內（arm64 float +1.7%、array_rw +1.5%），所以沒有再改程式碼去抵消。
+
+**沒有採用與還沒做的。**
+
+- 第一版的暫存視窗（`0b7610c`）：被成本更低、也更快的靜態解析取代。
+- 擴大葉函式的範圍：本體開頭沒被 kill 的 Const（例如 `return $a * 2;`），以及寫進變數再回傳的 Store（例如 `$c = $a + $b; return $c;`）。這兩種現在都不算葉函式，五個工作量也都用不到，留到之後有工作量需要時再做。
+- 會呼叫自己的 recursion、寫屬性的 method，以及有捕獲變數的 closure，都不是葉函式，比值沒有變。
+
+**和 PHP 的比值（`4e8ba50`，run 47528407991，Phego／`php -n`）：**
+
+| 工作量 | amd64（Xeon 6975P） | arm64 | 第三批（`6c4de4b`）amd64／arm64 |
+|---|---:|---:|---|
+| arith | 3.3 | 2.6 | 3.3／2.6 |
+| float | 4.0 | 3.1 | 3.9／3.0 |
+| concat | 7.1 | 7.4 | 7.3／7.4 |
+| array_rw | 9.2 | 8.3 | 8.9／8.5 |
+| array_assoc | 8.5 | 6.7 | 8.5／6.8 |
+| array_foreach | 10.4 | 9.3 | 10.4／9.6 |
+| call | 4.2 | 3.8 | 10.6／11.4 |
+| recursion | 10.3 | 10.4 | 10.5／10.4 |
+| method | 13.4 | 13.4 | 13.5／13.4 |
+| closure | 12.5 | 13.8 | 12.6／13.8 |
+| generator | 8.3 | 9.2 | 8.3／9.1 |
+
+還是 0/11 達標。空程式一次執行是 2,262 ns（amd64）與 4,104 ns（arm64），PHP 是 6 ns 與 11 ns。
+
 ## 獨立審查後的修正
 
 三位獨立審查者檢查了 bb8e49a，共跑 416 個端對端探測。確認的問題都以 PHP 8.5.12 固定映像的實際輸出為準修正，每項有回歸測試（`w17_hardening_test.go`、`internal/runtime/w17_hardening_test.go`、`w17_review_probes_test.go`、`internal/vm/review_test.go`）。

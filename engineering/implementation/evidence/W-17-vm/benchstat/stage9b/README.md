@@ -45,6 +45,16 @@ uploaded, unchanged; `*.system.txt` names the runner's CPU and the commit.
 | `36-mainpath-feaae3b-e1a65d6` | feaae3b against e1a65d6 alone | 47487345202 |
 | `37-floatout-d27ca59-6c4de4b-a`, `-b` | main against 6c4de4b (branch codex/w17-float-probe3: main's general path with float + - * < <= written out, the code adopted as aa7a520), two runs, and Phego against PHP | 47489128578, 47489143757 |
 | `38-floatout-e1a65d6-6c4de4b` | e1a65d6 against 6c4de4b alone | 47489135991 |
+| `39-leaf-efaaeec-0b7610c` | batch four: main against the leaf calls with a scratch window | 47519796564 |
+| `40-noscratch-0b7610c-c9f90f0` | the scratch window against operands resolved when the Program is built | 47521601245 |
+| `41-noscratch-efaaeec-c9f90f0` | main against c9f90f0 | 47521611550 |
+| `42-tailfields-efaaeec-dc3f1d3` | main against the leaf fields moved to the end of vmFunction | 47523698059 |
+| `43-tailfields-c9f90f0-dc3f1d3` | c9f90f0 against dc3f1d3 alone | 47523708951 |
+| `44-progleaves-efaaeec-bfa2fa8` | main against the leaf data kept in Program | 47525929110 |
+| `45-leafpos-efaaeec-8229fc6` | main against the layout probe: main with push, runFast and the loop at bfa2fa8's addresses | 47526170377 |
+| `46-leafpos-8229fc6-bfa2fa8` | the layout probe against bfa2fa8: the leaf calls with the position held equal | 47526179724 |
+| `47-fastother-efaaeec-4e8ba50-a` | main against the adopted head (fCall after fastOther's switch), first run | 47528395934 |
+| `48-fastother-efaaeec-4e8ba50-b` | the same, second run | 47528407991 |
 
 `workloads-vs-php-<arch>.table.md` is the table to read. Its target column
 is 0.2 times PHP's time per element. "Go native" and "ideal interpreter"
