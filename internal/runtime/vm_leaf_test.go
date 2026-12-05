@@ -11,7 +11,11 @@ import (
 // take over: numbers on the edges of overflow and of the 32-bit range,
 // floats, numeric and other strings, null, bools, undefined variables,
 // references, arrays and objects, a division by zero inside the leaf, a
-// wrong number of arguments, and static:: around the call. They run in
+// wrong number of arguments, and static:: around the call. pass returns
+// an argument its operations never read, so that the argument checks of
+// fastCallLeaf, not a failing operation, have to refuse an undefined,
+// array, object or reference argument. Which functions are leaves is
+// checked by TestVMLeafShapes. They run in
 // TestVMLeafCallsMatchPlain (through the chain, through the quickened
 // instructions alone and plain) and in TestVMLeafCallLimits, on both
 // widths.
@@ -46,6 +50,16 @@ function count_($a) { $n = 0; foreach ($a as $v) { $n++; } return $n; }
 run();`},
 }
 
+// leafPassPrograms call pass, which returns its third argument through a
+// Load without reading it: only the argument checks can refuse the call.
+var leafPassPrograms = []struct{ name, src string }{
+	{"passundef", `<?php function pass($a, $b, $c) { $a < $b; return $c; } function run() { $o = []; for ($i = 0; $i < 3; $i++) { $r = pass($i, $i, $u); $o[$i] = $r; } foreach ($o as $v) { echo $v === null ? "N" : "?"; } echo "\n"; } run();`},
+	{"passarray", `<?php function pass($a, $b, $c) { $a < $b; return $c; } function run() { $arr = [1, 2]; $o = []; for ($i = 0; $i < 3; $i++) { $r = pass($i, $i, $arr); $o[$i] = $r; } $arr[] = 3; echo $o[0][1], $arr[2]; $o[1][] = 7; echo $arr[1], $o[1][2], $o[0][1], "\n"; } run();`},
+	{"passobject", `<?php class D { function __destruct() { echo "~"; } } function pass($a, $b, $c) { $a < $b; return $c; } function run() { $d = new D; $o = []; for ($i = 0; $i < 3; $i++) { $r = pass($i, $i, $d); $o[$i] = $r; } $d = null; echo "a"; $r = null; echo "b"; $o = null; echo "c\n"; } run();`},
+	{"passref", `<?php function pass($a, $b, $c) { $a < $b; return $c; } function run() { $x = 5; $rr = &$x; $o = []; for ($i = 0; $i < 3; $i++) { $r = pass($i, $i, $rr); $o[$i] = $r; } $rr = 9; echo $o[0], $o[2], $x, "\n"; } run();`},
+	{"passscalar", `<?php function pass($a, $b, $c) { $a < $b; return $c; } function run() { $vals = [1, 2.5, "s", "7", null, true, false]; $o = []; for ($i = 0; $i < 7; $i++) { $v = $vals[$i]; $r = pass($i, $i, $v); $o[$i] = $r; } foreach ($o as $v) { if ($v === null) { echo "N"; } elseif ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } else { echo $v; } echo ","; } echo "\n"; } run();`},
+}
+
 var leafSampledPrograms = []struct{ name, src string }{
 	{"leafedges", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
 function add($a, $b) { return $a + $b; } function sub($a, $b) { return $a - $b; } function mul($a, $b) { return $a * $b; } function md($a, $b) { return $a % $b; }
@@ -73,7 +87,7 @@ func TestVMLeafCallsMatchPlain(t *testing.T) {
 	}
 	var progs []prog
 	progs = append(progs, prog{"loop", leafLoop, true, 64}, prog{"loop_32", leafLoop, true, 32})
-	for _, p := range leafPrograms {
+	for _, p := range append(append([]struct{ name, src string }{}, leafPrograms...), leafPassPrograms...) {
 		progs = append(progs, prog{p.name, p.src, false, 64}, prog{p.name + "_32", p.src, false, 32})
 	}
 	for _, p := range leafSampledPrograms {
@@ -101,7 +115,7 @@ func TestVMLeafCallsMatchPlain(t *testing.T) {
 			// leafcalls passes strings, null, bools, arrays, objects and
 			// references to leaves inside the chain: the plain path must
 			// have been taken there.
-			if pr.name == "leafcalls" && leaves == 0 {
+			if (pr.name == "leafcalls" || pr.name == "passundef" || pr.name == "passarray" || pr.name == "passobject" || pr.name == "passref") && leaves == 0 {
 				t.Fatal("no leaf call took the plain path")
 			}
 			if got := variants[1].Run(vmConfig(t, pr.width)); show(got) != show(full) {
@@ -171,6 +185,33 @@ func TestVMLeafCallsTaken(t *testing.T) {
 	}
 	if declined != 0 || leaves != 0 {
 		t.Fatalf("%d chain entries and %d leaf calls declined", declined, leaves)
+	}
+}
+
+// TestVMLeafShapes checks which functions of the test programs leafOf
+// takes, so that the programs exercise what their comments say: the
+// arithmetic, comparison and modulo leaves, the Return through a Load
+// (pass), and functions that must stay plain calls.
+func TestVMLeafShapes(t *testing.T) {
+	leaves := map[string]bool{}
+	for _, src := range []string{leafPrograms[0].src, leafSampledPrograms[0].src, leafPassPrograms[0].src} {
+		p := phpProgramWidth(t, src, 64)
+		for i := range p.funcs {
+			if p.funcs[i].leaf != nil {
+				leaves[p.funcs[i].name] = true
+			}
+		}
+	}
+	for _, name := range []string{"add", "sub3", "lt", "same", "md", "sub", "mul", "cmp", "ne", "ni", "xr", "pass"} {
+		if !leaves[name] {
+			t.Errorf("%s is not a leaf", name)
+		}
+	}
+	// d echoes, count_ loops, is_int_ casts, dflt has a default.
+	for _, name := range []string{"d", "count_", "is_int_", "dflt", "run"} {
+		if leaves[name] {
+			t.Errorf("%s is a leaf", name)
+		}
 	}
 }
 
@@ -259,7 +300,6 @@ func TestVMLeafCallGuards(t *testing.T) {
 		{"depth ok", true, func(s *vmState, _ []value) { s.x.limits.depth = 2 }},
 		{"calls", false, func(s *vmState, _ []value) { s.x.calls = s.x.limits.callbacks }},
 		{"pending", false, func(s *vmState, _ []value) { s.calls = []vmPendingCall{{depth: 2}} }},
-		{"stack", false, func(s *vmState, _ []value) { s.vals.top = len(s.vals.cur) - 1 }},
 		{"dest", false, func(_ *vmState, win []value) { win[op.dst] = arr }},
 		{"undefined", false, func(_ *vmState, win []value) { win[args[1]] = value{} }},
 		{"array", false, func(_ *vmState, win []value) { win[args[0]] = arr }},

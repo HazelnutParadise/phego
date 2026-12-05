@@ -21,9 +21,12 @@ import (
 // except produce its result: it raises no warning (every operation takes
 // its plain numeric path or the call is not made here), throws nothing,
 // runs no destructor, writes no variable of the caller and polls nothing.
-// The chain then makes the call without a frame (fCall): the arguments,
-// the callee's registers and variables live in a scratch window past the
-// top of the value stack, and the result goes to the Call's destination.
+// The chain then makes the call without a frame (fCall): the callee's
+// operations read the caller's variables the arguments come from and keep
+// their results in a few temporaries on the Go stack, and the result goes
+// to the Call's destination. leafOf resolves, once, which argument or
+// temporary each operand names at its point in the body, so nothing is
+// copied in and nothing is left behind to clear.
 //
 // What a frame and the instruction loop would have done that stays
 // visible, and how fCall keeps it:
@@ -47,23 +50,22 @@ import (
 //   - anything else: an argument that is undefined, a reference, an array
 //     or object, an operation whose operands are not both numbers, an
 //     overflow, a division by zero, a stop, a pending call or call
-//     information, or a full value stack chunk takes the plain path at the
-//     first Load, having changed nothing.
+//     information takes the plain path at the first Load, having changed
+//     nothing.
 type vmLeaf struct {
-	// stores are the prologue's parameter Stores: the register they read
-	// and the window slot of the variable they write.
-	stores [][2]int32
-	// body is the callee's arithmetic as fastOps over the leaf's window
-	// (registers, then variables); only code, gen, bop, xc, yc, x, y and
-	// dst are used.
+	// body is the callee's arithmetic as fastOps; only code, gen, bop, xc,
+	// yc, x, y and dst are used. An operand that is not a constant (xc,
+	// yc) and dst are leafRefs.
 	body []fastOp
-	// load is the slot of the variable a final Load reads, or -1; ret the
-	// register the Return returns.
-	load, ret int32
-	nwin      int     // registers and variables
-	steps     int     // the callee's instructions the call runs
-	written   []int32 // the slots fCall writes, cleared again after the call
+	ret  int32 // the leafRef the Return returns
+	// steps counts the callee's instructions the call runs.
+	steps int
 }
+
+// A leafRef names where a leaf's value lives during fCall: argument i of
+// the call (the caller's variable its Load reads) as -(i+1), or temporary
+// t (0 <= t < leafTemps) as t.
+const leafTemps = 4
 
 // fastCall is the operand of an fCall: the leaf it calls and the window
 // slots of the variables its Loads send as the arguments.
@@ -86,7 +88,7 @@ func leafOf(f *vmFunction) *vmLeaf {
 		return nil
 	}
 	k, m := int(pro.a), int(pro.b)
-	lf := &vmLeaf{nwin: f.nvals + f.locals, steps: k + m, load: -1}
+	lf := &vmLeaf{steps: k + m}
 	// The variable each location register names: only the prologue's
 	// Locals set them, so later instructions see these.
 	loc := make(map[uint32]int32, k)
@@ -97,37 +99,43 @@ func leafOf(f *vmFunction) *vmLeaf {
 		}
 		loc[in.a] = int32(f.nvals) + int32(in.b)
 	}
-	// set records the slots that hold a value at each point, so that no
-	// operand reads a slot that would be undefined in the plain run (which
-	// warns) or that fCall did not write.
-	set := make(map[int32]bool)
+	// ref is the leafRef each window slot (registers, then variables) holds
+	// at the current point of the straight-line body. A slot it lacks would
+	// be undefined in the plain run (which warns), or was killed.
+	ref := make(map[int32]int32)
 	for i := 0; i < f.params; i++ {
-		set[int32(i)] = true
-		lf.written = append(lf.written, int32(i))
+		ref[int32(i)] = -int32(i) - 1
+	}
+	killed := func(in *vmInstr) {
+		for _, r := range f.kills[in.kill : in.kill+uint32(in.nkill)] {
+			delete(ref, int32(r))
+		}
 	}
 	for i := k; i < k+m; i++ {
 		in := &f.code[i]
 		slot, ok := loc[in.a]
-		if !ok || int(in.b) >= f.params {
+		r, set := ref[int32(in.b)]
+		if !ok || !set || int(in.b) >= f.params {
 			return nil
 		}
-		lf.stores = append(lf.stores, [2]int32{int32(in.b), slot})
-		set[slot] = true
-		lf.written = append(lf.written, slot)
+		killed(in)
+		ref[slot] = r
 	}
-	operand := func(mode uint16, field uint32) (slot int32, isConst, ok bool) {
+	operand := func(mode uint16, field uint32) (r int32, isConst, ok bool) {
 		switch mode {
 		case quickReg:
-			slot = int32(field)
-			return slot, false, int(field) < f.nvals && set[slot]
+			r, ok = ref[int32(field)]
+			return r, false, ok && int(field) < f.nvals
 		case quickLocal:
-			slot, ok = loc[field&0xffff]
-			return slot, false, ok && set[slot] && int(field>>16) < f.nvals
+			slot, found := loc[field&0xffff]
+			r, ok = ref[slot]
+			return r, false, found && ok && int(field>>16) < f.nvals
 		case quickConst:
 			return int32(field & 0xffff), true, int(field>>16) < f.nvals
 		}
 		return 0, false, false
 	}
+	temps := make(map[int32]int32) // register -> its temporary
 	pc := k + m
 	for pc < len(f.code) && f.quick[pc].op == opQuickBinary {
 		q := &f.quick[pc]
@@ -135,7 +143,10 @@ func leafOf(f *vmFunction) *vmLeaf {
 		if modes>>4&3 != quickReg || int(q.a) >= f.nvals {
 			return nil
 		}
-		op := fastOp{n: uint8(modes >> 8), bop: uint8(q.aux), dst: int32(q.a)}
+		op := fastOp{n: uint8(modes >> 8), bop: uint8(q.aux)}
+		if op.n == 0 || pc+int(op.n) > len(f.code) {
+			return nil
+		}
 		var ok bool
 		if op.x, op.xc, ok = operand(modes&3, q.b); !ok {
 			return nil
@@ -165,10 +176,21 @@ func leafOf(f *vmFunction) *vmLeaf {
 			op.gen = fCmp
 		}
 		op.code = op.gen
+		for i := pc; i < pc+int(op.n); i++ {
+			killed(&f.code[i])
+		}
+		t, ok := temps[int32(q.a)]
+		if !ok {
+			if len(temps) == leafTemps {
+				return nil
+			}
+			t = int32(len(temps))
+			temps[int32(q.a)] = t
+		}
+		op.dst = t
+		ref[int32(q.a)] = t
 		lf.body = append(lf.body, op)
 		lf.steps += int(op.n)
-		set[op.dst] = true
-		lf.written = append(lf.written, op.dst)
 		pc += int(op.n)
 	}
 	if len(lf.body) == 0 || pc >= len(f.code) {
@@ -176,13 +198,12 @@ func leafOf(f *vmFunction) *vmLeaf {
 	}
 	if in := &f.code[pc]; f.quick[pc].op == bytecode.OpLoad && in.aux == 0 && in.nkill == 0 && int(in.a) < f.nvals {
 		// return $c;
-		slot, ok := loc[in.b]
-		if !ok || !set[slot] {
+		slot, found := loc[in.b]
+		r, ok := ref[slot]
+		if !found || !ok {
 			return nil
 		}
-		lf.load = slot
-		set[int32(in.a)] = true
-		lf.written = append(lf.written, int32(in.a))
+		ref[int32(in.a)] = r
 		lf.steps++
 		pc++
 	}
@@ -190,13 +211,11 @@ func leafOf(f *vmFunction) *vmLeaf {
 		return nil
 	}
 	ret := &f.code[pc]
-	if f.quick[pc].op != bytecode.OpReturn || ret.aux != 0 || int(ret.a) >= f.nvals || !set[int32(ret.a)] {
+	r, ok := ref[int32(ret.a)]
+	if f.quick[pc].op != bytecode.OpReturn || ret.aux != 0 || int(ret.a) >= f.nvals || !ok {
 		return nil
 	}
-	if lf.load >= 0 && f.code[pc-1].a != ret.a {
-		return nil
-	}
-	lf.ret = int32(ret.a)
+	lf.ret = r
 	lf.steps++
 	return lf
 }
@@ -272,7 +291,7 @@ func (s *vmState) fastCallLeaf(win []value, op *fastOp) bool {
 	lf := c.leaf
 	x := s.x
 	// What push and the loop would check or do first.
-	if x.stop.kind != endNormal || s.entering != nil || s.into.this != nil || s.into.scope != nil ||
+	if s.stopped() || s.entering != nil || s.into.this != nil || s.into.scope != nil ||
 		s.into.called != nil || s.into.closure != nil || s.into.via != 0 || s.into.internal || s.into.ctor {
 		return false
 	}
@@ -292,70 +311,45 @@ func (s *vmState) fastCallLeaf(win []value, op *fastOp) bool {
 	if win[op.dst].kind >= valueArray {
 		return false
 	}
-	top := s.vals.top
-	if top+lf.nwin > len(s.vals.cur) {
-		return false
-	}
-	// The slots past the stack's top are undefined (retSimple and pop
-	// clear what they give back); fCall reads only slots it wrote and
-	// clears them again before it returns.
-	// Every argument is checked before the first is written: a refusal
-	// must leave the free slots undefined, since push hands them out as
-	// new windows without clearing them.
+	// An undefined argument warns at its Load and an array or object is
+	// retained by the parameter: the plain call does both.
 	for _, a := range c.args {
 		if v := win[a].kind; v == valueUndefined || v >= valueArray {
 			return false
 		}
 	}
-	sc := s.vals.cur[top : top+lf.nwin : top+lf.nwin]
-	for i, a := range c.args {
-		sc[i] = win[a]
-	}
-	for _, st := range lf.stores {
-		sc[st[1]] = sc[st[0]]
+	var tmp [leafTemps]value
+	at := func(r int32) *value {
+		if r < 0 {
+			return &win[c.args[-r-1]]
+		}
+		return &tmp[r]
 	}
 	wide := s.h.width == 64
 	consts := s.prog.consts
-	ok := true
 	for i := range lf.body {
 		b := &lf.body[i]
 		var xv, yv *value
 		if b.xc {
 			xv = &consts[b.x]
 		} else {
-			xv = &sc[b.x]
+			xv = at(b.x)
 		}
 		if b.yc {
 			yv = &consts[b.y]
 		} else {
-			yv = &sc[b.y]
+			yv = at(b.y)
 		}
-		var r value
-		if r, ok = leafBinary(b, xv, yv, wide); !ok {
-			break
+		r, ok := leafBinary(b, xv, yv, wide)
+		if !ok {
+			return false
 		}
-		sc[b.dst] = r
-	}
-	var v value
-	if ok {
-		if lf.load >= 0 {
-			sc[lf.ret] = sc[lf.load]
-		}
-		v = sc[lf.ret]
-	}
-	for _, w := range lf.written {
-		if sc[w].kind == valueString {
-			sc[w].text = ""
-		}
-		sc[w].kind, sc[w].boolean = valueUndefined, false
-	}
-	if !ok {
-		return false
+		tmp[b.dst] = r
 	}
 	x.calls++
 	if s.h.currentCalledScope != f.called {
 		s.h.currentCalledScope = f.called
 	}
-	win[op.dst] = v
+	win[op.dst] = *at(lf.ret)
 	return true
 }
