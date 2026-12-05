@@ -708,6 +708,7 @@ chain:
 		}
 		var r int64
 		var d *value
+		var x, y *value
 		switch op.code {
 		case fExit:
 			s.steps = steps
@@ -956,7 +957,6 @@ chain:
 		}
 	general:
 		{
-			var x, y *value
 			if op.xc {
 				x = &consts[op.x]
 			} else {
@@ -968,34 +968,7 @@ chain:
 				y = &win[op.y]
 			}
 			if x.kind != valueInt || y.kind != valueInt {
-				fr, cond, kind, ok := numericBinary(bytecode.BinaryOp(op.bop), x, y)
-				if !ok {
-					break chain
-				}
-				if kind == valueBool {
-					if op.gen == fCmp {
-						d = &win[op.dst]
-						if op.dl && d.kind >= valueArray {
-							break chain
-						}
-						*d = value{kind: valueBool, boolean: cond}
-						goto stored
-					}
-					if cond {
-						goto taken
-					}
-					goto untaken
-				}
-				d = &win[op.dst]
-				if d.kind == valueFloat {
-					d.floating = fr
-				} else {
-					if op.dl && d.kind >= valueArray {
-						break chain
-					}
-					*d = value{kind: valueFloat, floating: fr}
-				}
-				goto stored
+				goto numeric
 			}
 			i, j := x.integer, y.integer
 			switch op.gen {
@@ -1103,6 +1076,68 @@ chain:
 			}
 		}
 		op = &ops[op.alt]
+		continue
+	numeric:
+		// A float with a float or an integer, written out for the
+		// operations the sequences use most; numericBinary has the
+		// rest and the same rules (PHP converts the integer to a
+		// double; === and !== also compare the kinds).
+		var fr float64
+		var cond, ok bool
+		var kind valueKind
+		if (x.kind == valueFloat || x.kind == valueInt) && (y.kind == valueFloat || y.kind == valueInt) {
+			g, k := x.floating, y.floating
+			if x.kind == valueInt {
+				g = float64(x.integer)
+			}
+			if y.kind == valueInt {
+				k = float64(y.integer)
+			}
+			ok = true
+			switch op.gen {
+			case fAdd:
+				fr, kind = g+k, valueFloat
+			case fSub:
+				fr, kind = g-k, valueFloat
+			case fMul:
+				fr, kind = g*k, valueFloat
+			case fLtBr:
+				cond, kind = g < k, valueBool
+			case fLeBr:
+				cond, kind = g <= k, valueBool
+			default:
+				fr, cond, kind, ok = numericBinary(bytecode.BinaryOp(op.bop), x, y)
+			}
+		} else {
+			fr, cond, kind, ok = numericBinary(bytecode.BinaryOp(op.bop), x, y)
+		}
+		if !ok {
+			break chain
+		}
+		if kind == valueBool {
+			if op.gen == fCmp {
+				d = &win[op.dst]
+				if op.dl && d.kind >= valueArray {
+					break chain
+				}
+				*d = value{kind: valueBool, boolean: cond}
+				goto stored
+			}
+			if cond {
+				goto taken
+			}
+			goto untaken
+		}
+		d = &win[op.dst]
+		if d.kind == valueFloat {
+			d.floating = fr
+		} else {
+			if op.dl && d.kind >= valueArray {
+				break chain
+			}
+			*d = value{kind: valueFloat, floating: fr}
+		}
+		goto stored
 	}
 	// The loop ended on a step check (the loop makes it) or on an
 	// operation's own check, which the same operation would fail again.
