@@ -708,7 +708,6 @@ chain:
 		}
 		var r int64
 		var d *value
-		var x, y *value
 		switch op.code {
 		case fExit:
 			s.steps = steps
@@ -957,6 +956,7 @@ chain:
 		}
 	general:
 		{
+			var x, y *value
 			if op.xc {
 				x = &consts[op.x]
 			} else {
@@ -1078,6 +1078,19 @@ chain:
 		op = &ops[op.alt]
 		continue
 	numeric:
+		// The operands again: x and y of the general path live only there,
+		// which keeps them out of the registers of the integer path.
+		var x, y *value
+		if op.xc {
+			x = &consts[op.x]
+		} else {
+			x = &win[op.x]
+		}
+		if op.yc {
+			y = &consts[op.y]
+		} else {
+			y = &win[op.y]
+		}
 		// A float with a float or an integer, written out for the
 		// operations the sequences use most; numericBinary has the
 		// rest and the same rules (PHP converts the integer to a
