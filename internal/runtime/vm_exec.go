@@ -221,6 +221,9 @@ type vmState struct {
 	// field so that the offsets of the fields the loop reads are those
 	// they had before it existed.
 	mem *vmScratch
+	// leafMiss is, per fCall of the program (op.k), how its plain-path
+	// refusals went in this run (vm_leaf.go); nil until the first one.
+	leafMiss []leafMiss
 }
 
 func newVMState(p *Program, x *execution, cfg RunConfig) *vmState {

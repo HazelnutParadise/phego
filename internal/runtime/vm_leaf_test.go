@@ -60,6 +60,15 @@ var leafPassPrograms = []struct{ name, src string }{
 	{"passscalar", `<?php function pass($a, $b, $c) { $a < $b; return $c; } function run() { $vals = [1, 2.5, "s", "7", null, true, false]; $o = []; for ($i = 0; $i < 7; $i++) { $v = $vals[$i]; $r = pass($i, $i, $v); $o[$i] = $r; } foreach ($o as $v) { if ($v === null) { echo "N"; } elseif ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } else { echo $v; } echo ","; } echo "\n"; } run();`},
 }
 
+// leafRefusedPrograms call leaves the chain cannot call: on every round
+// (refusedall, which turns the fCall off for the rest of the run) and on
+// one round in 400, further apart than leafGap steps (refusedrare, which
+// keeps it on).
+var leafRefusedPrograms = []struct{ name, src string }{
+	{"refusedall", `<?php function lt($a, $b) { return $a < $b; } function run() { $x = "apple"; $y = "banana"; $c = 0; for ($i = 0; $i < 300; $i++) { $r = lt($x, $y); $c = $c + $i; } echo $c, " ", $r ? "T" : "F", "\n"; $y = 5; for ($i = 0; $i < 5; $i++) { $r = lt($i, $y); $c = $c + $i; } echo $c, $r ? "T" : "F", "\n"; } run(); run();`},
+	{"refusedrare", `<?php function add($a, $b) { return $a + $b; } function run() { $vals = []; for ($i = 0; $i < 4000; $i++) { $vals[$i] = 1; } for ($i = 0; $i < 4000; $i = $i + 400) { $vals[$i] = "1"; } $s = 0; for ($i = 0; $i < 4000; $i++) { $v = $vals[$i]; $s = add($s, $v); } echo $s, "\n"; } run();`},
+}
+
 var leafSampledPrograms = []struct{ name, src string }{
 	{"leafedges", `<?php function d($v) { if ($v === true) { echo "T"; } elseif ($v === false) { echo "F"; } elseif ($v === null) { echo "N"; } else { echo "?", $v; } echo "\n"; }
 function add($a, $b) { return $a + $b; } function sub($a, $b) { return $a - $b; } function mul($a, $b) { return $a * $b; } function md($a, $b) { return $a % $b; }
@@ -90,7 +99,7 @@ func TestVMLeafCallsMatchPlain(t *testing.T) {
 	for _, p := range append(append([]struct{ name, src string }{}, leafPrograms...), leafPassPrograms...) {
 		progs = append(progs, prog{p.name, p.src, false, 64}, prog{p.name + "_32", p.src, false, 32})
 	}
-	for _, p := range leafSampledPrograms {
+	for _, p := range append(append([]struct{ name, src string }{}, leafSampledPrograms...), leafRefusedPrograms...) {
 		progs = append(progs, prog{p.name, p.src, false, 64}, prog{p.name + "_32", p.src, false, 32})
 	}
 	show := func(r RunResult) string {
@@ -188,10 +197,47 @@ func TestVMLeafCallsTaken(t *testing.T) {
 	}
 }
 
+// TestVMLeafCallsTurnedOff checks that a run turns off an fCall its loop
+// refuses round after round, after leafStreak refusals, so that the loop
+// runs as before batch four; that one refused only now and then stays on;
+// and that each run starts again with every fCall on.
+func TestVMLeafCallsTurnedOff(t *testing.T) {
+	declined, off := 0, 0
+	leafDeclined = func() { declined++ }
+	leafTurnedOff = func() { off++ }
+	defer func() { leafDeclined, leafTurnedOff = nil, nil }()
+	all := phpProgramWidth(t, leafRefusedPrograms[0].src, 64)
+	if leafCalls(all) == 0 {
+		t.Fatal("no fCall in refusedall")
+	}
+	for run := 0; run < 2; run++ {
+		declined, off = 0, 0
+		r := all.Run(vmConfig(t, 64))
+		if r.Err != nil || string(r.Output) != "44850 T\n44860T\n44850 T\n44860T\n" {
+			t.Fatalf("run %d: %v %q", run, r.Err, r.Output)
+		}
+		// Each call of run() refuses leafStreak times in its first loop
+		// and is then off for the rest of the execution, the numbers of
+		// the second loop included.
+		if off != 1 || declined != leafStreak {
+			t.Fatalf("run %d: turned off %d times after %d refusals, want 1 after %d", run, off, declined, leafStreak)
+		}
+	}
+	declined, off = 0, 0
+	rare := phpProgramWidth(t, leafRefusedPrograms[1].src, 64)
+	if r := rare.Run(vmConfig(t, 64)); r.Err != nil || string(r.Output) != "4000\n" {
+		t.Fatalf("%v %q", r.Err, r.Output)
+	}
+	if off != 0 || declined != 10 {
+		t.Fatalf("refusedrare: turned off %d times after %d refusals, want 0 after 10", off, declined)
+	}
+}
+
 // TestVMLeafShapes checks which functions of the test programs leafOf
 // takes, so that the programs exercise what their comments say: the
-// arithmetic, comparison and modulo leaves, the Return through a Load
-// (pass), and functions that must stay plain calls.
+// arithmetic, comparison and modulo leaves, a constant operand loaded by
+// a plain Const (twice), the Return through a Load (pass), and functions
+// that must stay plain calls.
 func TestVMLeafShapes(t *testing.T) {
 	leaves := map[string]bool{}
 	for _, src := range []string{leafPrograms[0].src, leafSampledPrograms[0].src, leafPassPrograms[0].src} {
@@ -202,7 +248,7 @@ func TestVMLeafShapes(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"add", "sub3", "lt", "same", "md", "sub", "mul", "cmp", "ne", "ni", "xr", "pass"} {
+	for _, name := range []string{"add", "sub3", "lt", "same", "md", "sub", "mul", "cmp", "ne", "ni", "xr", "pass", "twice"} {
 		if !leaves[name] {
 			t.Errorf("%s is not a leaf", name)
 		}

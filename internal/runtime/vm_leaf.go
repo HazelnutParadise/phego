@@ -68,6 +68,60 @@ type vmLeaf struct {
 // t (0 <= t < leafTemps) as t.
 const leafTemps = 4
 
+// leafMiss is how an fCall's refusals went in one run. An fCall that its
+// loop sends down the plain path round after round would cost that loop
+// an entry to the chain and the checks of fastCallLeaf on every round, on
+// top of the plain call: before batch four such a loop never entered the
+// chain. A run turns the fCall off when leafStreak refusals come each
+// within leafGap steps of the previous one. The entries of every cycle
+// that reaches it then decline (fastNone), so the loop runs as it did
+// before batch four. Refusals that come further apart, as in a loop whose
+// values are mostly numbers, keep it on. The state belongs to the run's
+// vmState and is never shared.
+type leafMiss struct {
+	last   int64 // the steps count at the last refusal
+	streak int32
+	off    bool
+}
+
+const (
+	leafStreak = 8
+	leafGap    = 4096
+)
+
+// leafRefused records that fCall k took the plain path.
+func (s *vmState) leafRefused(k int64) {
+	if s.leafMiss == nil {
+		s.leafMiss = make([]leafMiss, len(s.prog.fastCalls))
+	}
+	m := &s.leafMiss[k]
+	if m.streak > 0 && s.steps-m.last <= leafGap {
+		m.streak++
+	} else {
+		m.streak = 1
+	}
+	m.last = s.steps
+	if m.streak >= leafStreak && !m.off {
+		m.off = true
+		if leafTurnedOff != nil {
+			leafTurnedOff()
+		}
+	}
+}
+
+// leafOff reports whether this run turned off an fCall that the cycle
+// entered at pc reaches. It is not inlined: runFast keeps one call.
+//
+//go:noinline
+func (s *vmState) leafOff(fn *vmFunction, pc int) bool {
+	for _, k := range fn.fastChecks[fn.quick[pc].b].calls {
+		if s.leafMiss[k].off {
+			return true
+		}
+	}
+	return false
+}
+
 // fastCall is the operand of an fCall: the leaf it calls and the window
 // slots of the variables its Loads send as the arguments.
 type fastCall struct {
@@ -107,9 +161,13 @@ func leafOf(f *vmFunction) *vmLeaf {
 	for i := 0; i < f.params; i++ {
 		ref[int32(i)] = -int32(i) - 1
 	}
+	// constOf is the constant a register holds after a plain Const of the
+	// body: `return $a * 2;` loads the 2 before the $a its Binary fuses.
+	constOf := make(map[int32]int32)
 	killed := func(in *vmInstr) {
 		for _, r := range f.kills[in.kill : in.kill+uint32(in.nkill)] {
 			delete(ref, int32(r))
+			delete(constOf, int32(r))
 		}
 	}
 	for i := k; i < k+m; i++ {
@@ -125,6 +183,9 @@ func leafOf(f *vmFunction) *vmLeaf {
 	operand := func(mode uint16, field uint32) (r int32, isConst, ok bool) {
 		switch mode {
 		case quickReg:
+			if c, isC := constOf[int32(field)]; isC {
+				return c, true, int(field) < f.nvals
+			}
 			r, ok = ref[int32(field)]
 			return r, false, ok && int(field) < f.nvals
 		case quickLocal:
@@ -138,7 +199,21 @@ func leafOf(f *vmFunction) *vmLeaf {
 	}
 	temps := make(map[int32]int32) // register -> its temporary
 	pc := k + m
-	for pc < len(f.code) && f.quick[pc].op == opQuickBinary {
+	for pc < len(f.code) {
+		if in := &f.code[pc]; f.quick[pc].op == bytecode.OpConst && in.op == bytecode.OpConst {
+			if int(in.a) >= f.nvals {
+				return nil
+			}
+			delete(ref, int32(in.a))
+			killed(in)
+			constOf[int32(in.a)] = int32(in.b)
+			lf.steps++
+			pc++
+			continue
+		}
+		if f.quick[pc].op != opQuickBinary {
+			break
+		}
 		q := &f.quick[pc]
 		modes := q.nkill
 		if modes>>4&3 != quickReg || int(q.a) >= f.nvals {
@@ -190,6 +265,7 @@ func leafOf(f *vmFunction) *vmLeaf {
 		}
 		op.dst = t
 		ref[int32(q.a)] = t
+		delete(constOf, int32(q.a))
 		lf.body = append(lf.body, op)
 		lf.steps += int(op.n)
 		pc += int(op.n)
@@ -205,6 +281,7 @@ func leafOf(f *vmFunction) *vmLeaf {
 			return nil
 		}
 		ref[int32(in.a)] = r
+		delete(constOf, int32(in.a))
 		lf.steps++
 		pc++
 	}
