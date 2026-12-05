@@ -10,7 +10,9 @@ import (
 // ways such a call can go: every round on the fast path (numbers), every
 // round on the plain path (strings, which a run turns off after a streak
 // of refusals so the loop runs as it did before batch four), and on the
-// fast path with a refusal every 400 rounds (which keeps the fCall on).
+// fast path with a refusal every 400 rounds (which keeps the fCall on;
+// its values come from an array filled first, since a conditional
+// expression in the timed loop would leave it without a chain).
 // The before tree has no fCall: all three run the plain call there.
 func BenchmarkVMLeafCalls(b *testing.B) {
 	cases := []struct {
@@ -37,11 +39,9 @@ return run();`, 1999000},
 		{"sometimes", `<?php
 function lt($a, $b) { return $a < $b; }
 function run() {
-    $m = 1000; $c = 0;
-    for ($i = 0; $i < 2000; $i++) {
-        $x = $i % 400 == 0 ? "s" : $i;
-        $r = lt($x, $m); $c = $c + $i;
-    }
+    $m = 1000; $c = 0; $v = [];
+    for ($i = 0; $i < 2000; $i++) { $v[] = $i % 400 == 0 ? "s" : $i; }
+    for ($i = 0; $i < 2000; $i++) { $x = $v[$i]; $r = lt($x, $m); $c = $c + $i; }
     return $c;
 }
 return run();`, 1999000},
