@@ -65,17 +65,17 @@ type intFn struct {
 	// at the start of each run of instructions intFuse combines the
 	// combined operation (op.n of them) and code's op elsewhere. tab holds
 	// the slot lists fused operations name.
-	code   []intOp
-	fast   []intOp
-	tab    []int32
+	code []intOp
+	fast []intOp
+	tab  []int32
 	// A fused call skips the callee's prologue when it is only Locals and
 	// the Stores of the parameters in order: it charges the prologue's
 	// proN steps and writes argument i into slot argSlot[i] at once.
 	proN    int32
 	argSlot []int32
-	size   int32 // registers and variables: the slots of one call
-	params int32
-	index  int32
+	size    int32 // registers and variables: the slots of one call
+	params  int32
+	index   int32
 	// boolRet says the function returns a boolean (it returns an integer
 	// otherwise).
 	boolRet bool
@@ -120,13 +120,13 @@ const (
 	iCall                // call intFns[b] with c arguments into slot a
 	iRet                 // return slot a
 	// Fused: x is slot b or k (fXK), y slot c or k (fYK).
-	iFBin  // slot a = x (bop) y
-	iFBr   // x (bop) y ? pc d : pc e
-	iFRet  // return x (bop) y
-	iFLRet // return slot b
+	iFBin     // slot a = x (bop) y
+	iFBr      // x (bop) y ? pc d : pc e
+	iFRet     // return x (bop) y
+	iFLRet    // return slot b
 	iFCall    // call intFns[g] with the slots tab[d:d+e] into slot h
 	iFBinCall // slot a = x (bop) y, then iFCall
-	iFPro  // slot tab[d+2i] = slot tab[d+2i+1], i < c
+	iFPro     // slot tab[d+2i] = slot tab[d+2i+1], i < c
 )
 
 // The operations of iBin.
