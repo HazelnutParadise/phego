@@ -61,6 +61,14 @@ uploaded, unchanged; `*.system.txt` names the runner's CPU and the commit.
 | `52-intfn-2ec31fe-d8f0a84` | batch five: main against integer call trees run without frames (runInt), first version | 47604558389 |
 | `53-intscratch-2ec31fe-28169dc` | main against runInt fused, its first stack in the run's scratch and every guard tested | 47608730785 |
 | `54-review-2ec31fe-d379c84` | main against the review fixes (refused-work budget, worklist analysis); the merged head | 47612001563 |
+| `55-closure-2380052-60a38fb` | batch six: main against leaf closure calls in the fast path (first version, named leaf body split) | 47620150138 |
+| `56-method-2380052-040c7c3` | main against leaf method calls, `$c->n` in the fast path and the named leaf body as on main | 47627456590 |
+| `57-chainoff-2380052-0b3eba5-a` | main against cycles a run turns off and runs from its own unchained copy; adds BenchmarkVMChainRefusals; first run | 47634808818 |
+| `58-chainoff-2380052-0b3eba5-b` | the same, second run | 47637503017 |
+| `59-framecode-2380052-84799e3-a` | main against the frame keeping its code in a new field, first run | 47641021434 |
+| `60-framecode-2380052-84799e3-b` | the same, second run | 47641028466 |
+| `61-runslot-2380052-a2316b1-a` | main against the frame's run code held in the slot of its plain code (the merged head), first run, and Phego against PHP | 47666643141 |
+| `62-runslot-2380052-a2316b1-b` | the same, second run | 47666653026 |
 
 `workloads-vs-php-<arch>.table.md` is the table to read. Its target column
 is 0.2 times PHP's time per element. "Go native" and "ideal interpreter"
