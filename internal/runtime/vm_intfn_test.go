@@ -74,6 +74,76 @@ function ca($a) { return ec($a) + 1; }
 function ok($a) { return $a + 1; }
 $g = 2; $z = 1; echo u(1), st(1), st(2), ec(5), df(1), fl(1), rf($z), gl(1), ca(1), ok(1), "\n";`
 
+// intVariant is a copy of p whose integer functions run one instruction
+// at a time (unfused), or fused without skipping prologues.
+func intVariant(p *Program, unfused bool) *Program {
+	q := *p
+	q.intFns = make([]*intFn, len(p.intFns))
+	for i, t := range p.intFns {
+		if t != nil {
+			c := *t
+			c.argSlot, c.proN, c.tab, c.fast = nil, 0, nil, c.code
+			q.intFns[i] = &c
+		}
+	}
+	if !unfused {
+		for i, t := range q.intFns {
+			if t != nil {
+				intFuse(&q.funcs[i], t, q.intFns)
+			}
+		}
+	}
+	return &q
+}
+
+// fusedOps counts the operations of each code in p's integer functions,
+// and the fused calls that skip a prologue.
+func fusedOps(p *Program) (map[uint8]int, int) {
+	n, skips := map[uint8]int{}, 0
+	for _, t := range p.intFns {
+		if t == nil {
+			continue
+		}
+		for _, op := range t.fast {
+			if op.n > 1 {
+				n[op.code]++
+				if op.flags&fSkip != 0 {
+					skips++
+				}
+			}
+		}
+	}
+	return n, skips
+}
+
+// TestVMIntFnFused checks that the test programs exercise every fused
+// operation, the prologue skip, and the variants with none of them.
+func TestVMIntFnFused(t *testing.T) {
+	all, skips := map[uint8]int{}, 0
+	for _, pr := range intPrograms {
+		n, k := fusedOps(phpProgramWidth(t, pr.src, 64))
+		for c, m := range n {
+			all[c] += m
+		}
+		skips += k
+	}
+	for _, c := range []uint8{iFBin, iFBr, iFRet, iFLRet, iFCall, iFBinCall, iFPro} {
+		if all[c] == 0 {
+			t.Errorf("no fused operation %d", c)
+		}
+	}
+	if skips == 0 {
+		t.Error("no fused call skips a prologue")
+	}
+	p := phpProgramWidth(t, intPrograms[0].src, 64)
+	if n, k := fusedOps(intVariant(p, true)); len(n) != 0 || k != 0 {
+		t.Errorf("unfused variant has %v, %d skips", n, k)
+	}
+	if n, k := fusedOps(intVariant(p, false)); k != 0 || n[iFBinCall] == 0 {
+		t.Errorf("fused variant without skips has %v, %d skips", n, k)
+	}
+}
+
 func intFnNames(p *Program) map[string]bool {
 	names := map[string]bool{}
 	for i, f := range p.intFns {
@@ -131,7 +201,7 @@ func TestVMIntFnsMatchPlain(t *testing.T) {
 					t.Fatal("no integer function in the program")
 				}
 				plain := unquickened(quick)
-				variants := []*Program{quick, unchained(quick)}
+				variants := []*Program{quick, unchained(quick), intVariant(quick, true), intVariant(quick, false)}
 				full := plain.Run(vmConfig(t, width))
 				taken, refused := 0, 0
 				intTaken, intRefused = func() { taken++ }, func() { refused++ }
@@ -149,8 +219,10 @@ func TestVMIntFnsMatchPlain(t *testing.T) {
 						t.Fatal("no call was refused")
 					}
 				}
-				if got := variants[1].Run(vmConfig(t, width)); show(got) != show(full) {
-					t.Fatalf("unlimited run differs\nquick: %s\nplain: %s", show(got), show(full))
+				for i, v := range variants[1:] {
+					if got := v.Run(vmConfig(t, width)); show(got) != show(full) {
+						t.Fatalf("unlimited run differs (%d)\ngot:   %s\nplain: %s", i+1, show(got), show(full))
+					}
 				}
 				limits := int(full.Steps) + 2
 				stride := 1
@@ -198,10 +270,15 @@ func TestVMIntFnStepsEvery(t *testing.T) {
 		plain := unquickened(quick)
 		full := plain.Run(vmConfig(t, width))
 		for limit := 1; limit <= int(full.Steps)+2; limit++ {
-			a, b := vmConfig(t, width), vmConfig(t, width)
-			a.Steps, b.Steps = int64(limit), int64(limit)
-			if got, want := show(quick.Run(a)), show(plain.Run(b)); got != want {
-				t.Fatalf("width %d step limit %d\ngot:   %s\nplain: %s", width, limit, got, want)
+			b := vmConfig(t, width)
+			b.Steps = int64(limit)
+			want := show(plain.Run(b))
+			for i, v := range []*Program{quick, intVariant(quick, true), intVariant(quick, false)} {
+				a := vmConfig(t, width)
+				a.Steps = int64(limit)
+				if got := show(v.Run(a)); got != want {
+					t.Fatalf("width %d step limit %d (%d)\ngot:   %s\nplain: %s", width, limit, i, got, want)
+				}
 			}
 		}
 	}
@@ -224,7 +301,7 @@ func TestVMIntFnLimits(t *testing.T) {
 					b := vmConfig(t, width)
 					b.Depth, b.Callbacks = depth, calls
 					want := show(plain.Run(b))
-					for i, v := range []*Program{quick, unchained(quick)} {
+					for i, v := range []*Program{quick, unchained(quick), intVariant(quick, true), intVariant(quick, false)} {
 						a := vmConfig(t, width)
 						a.Depth, a.Callbacks = depth, calls
 						if got := show(v.Run(a)); got != want {
