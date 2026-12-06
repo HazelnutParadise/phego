@@ -98,6 +98,10 @@ const (
 	// indexes the program's fastCalls, dst is the Call's destination
 	// register and n counts the caller's and the callee's instructions.
 	fCall
+	// fPropGet is [Load object] PropGet by a constant name: x is the
+	// object variable's slot, dst the destination register, k the
+	// PropGet's inline cache.
+	fPropGet
 )
 
 type fastOp struct {
@@ -157,7 +161,7 @@ const (
 
 // buildFast decodes f.quick into f.fast and marks the entries. It runs
 // after quicken has formed the sequences and reads nothing else.
-func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, closureSteps map[int]int, calls *[]fastCall) {
+func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, closureSteps map[int]int, methodSteps map[string]int, calls *[]fastCall) {
 	if len(f.quick) == 0 || &f.quick[0] == &f.code[0] {
 		return // nothing was quickened
 	}
@@ -205,7 +209,17 @@ func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, closureSteps ma
 		}
 		return int32(field & 0xffff), true, temp(field >> 16)
 	}
-	stepsFor := closureStepsOf(f, leaves, closureSteps)
+	ofClosure := closureStepsOf(f, leaves, closureSteps)
+	stepsFor := func(init *vmInstr, k int) (int, bool) {
+		if init.aux == bytecode.InitCallable {
+			return ofClosure(k)
+		}
+		if int(init.b) >= len(consts) || consts[init.b].kind != valueString {
+			return 0, false
+		}
+		n, ok := methodSteps[methodStepsKey(consts[init.b].text, k)]
+		return n, ok
+	}
 	var ops []fastOp
 	at := make([]int32, len(f.code))
 	for pc := range f.code {
@@ -331,6 +345,22 @@ func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, closureSteps ma
 				}
 				break
 			}
+			// [Load object] PropGet by a constant name, as in $c->n,
+			// killing only the Load's register: fPropGet through the
+			// PropGet's inline cache.
+			if pc+1 < len(f.code) && f.code[pc+1].op == bytecode.OpPropGet {
+				get := &f.code[pc+1]
+				if q.aux != 0 || q.nkill != 0 || f.quick[pc+1].op != bytecode.OpPropGet || get.aux != 0 || get.cache == 0 ||
+					get.b != q.a || get.a == q.a || get.nkill != 1 || f.kills[get.kill] != q.a {
+					continue
+				}
+				var ok bool
+				if op.x, ok = local(q.b); !ok || !temp(q.a) || !temp(get.a) {
+					continue
+				}
+				op.code, op.n, op.dst, op.k, op.npc = fPropGet, 2, int32(get.a), int64(get.cache), int32(pc)+2
+				break
+			}
 			// [Load array] ArrayGet whose key is in a register, as in
 			// $keys[$i % 8]: fElemGet with the key read from that register.
 			// The ArrayGet kills the Load's register and may kill the key
@@ -367,7 +397,7 @@ func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, closureSteps ma
 				continue
 			}
 			lf := leaves[call.b]
-			if lf == nil || lf.closure || int(call.c) != k || k != lf.params || 2*k+1+lf.steps > math.MaxUint8 || !temp(call.a) {
+			if lf == nil || lf.closure || lf.method || int(call.c) != k || k != lf.params || 2*k+1+lf.steps > math.MaxUint8 || !temp(call.a) {
 				continue
 			}
 			args := make([]int32, k)
@@ -935,7 +965,51 @@ func (s *vmState) fastOther(win []value, op *fastOp) bool {
 	if op.code == fCall {
 		return s.fastCall(win, op)
 	}
+	if op.code == fPropGet {
+		return s.fastPropGet(win, op)
+	}
 	return false
+}
+
+// fastPropGet runs fPropGet for fastOther: a declared property of the
+// object in variable x read into register dst, as Load and a PropGet that
+// hits its inline cache do. It reports false, having changed nothing,
+// unless both take their plain path: the variable holds an object of this
+// run that is not lazy, the cache matches its class and the frame's scope,
+// and the property holds a value that is not an array, object or
+// reference target of those kinds. The Load takes an owner of the object
+// and the PropGet's kill list drops it again, which leaves its count as it
+// was and buffers it as a possible cycle root (heap.release); fastPropGet
+// buffers it the same way.
+func (s *vmState) fastPropGet(win []value, op *fastOp) bool {
+	v := win[op.x]
+	if v.kind != valueObject || s.caches == nil {
+		return false
+	}
+	o, h := v.object, s.h
+	if h.closed || o.lazy != nil || o.props == nil || !h.owned(&v) {
+		return false
+	}
+	c := &s.caches[op.k-1]
+	if !c.readable || c.class != o.class || c.scope != s.frames[len(s.frames)-1].scope {
+		return false
+	}
+	p := o.props.declared[c.slot]
+	if p.kind == valueUndefined {
+		return false
+	}
+	if p.kind == valueReference {
+		p = p.ref.target
+	}
+	if p.kind >= valueArray {
+		return false
+	}
+	win[op.dst] = p
+	if o != h.rootedObject {
+		h.possibleRoot(o)
+		h.rootedObject = o
+	}
+	return true
 }
 
 // fastCall runs fCall: the leaf call, or false (reported to leafDeclined)
@@ -1088,7 +1162,7 @@ chain:
 			}
 			op = &ops[op.next]
 			continue
-		case fElemGet, fIterNext, fIterKey, fStore, fArraySet, fCall:
+		case fElemGet, fIterNext, fIterKey, fStore, fArraySet, fCall, fPropGet:
 			if !s.fastOther(win, op) {
 				break chain
 			}

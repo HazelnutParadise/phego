@@ -456,8 +456,9 @@ func NewProgram(p *bytecode.Program) (*Program, error) {
 	// The chain of a caller reads its callees' leaf descriptions, so it is
 	// built once every function is quickened.
 	closureSteps := closureLeafSteps(prog.leaves)
+	methodSteps := methodLeafSteps(prog.funcs, prog.leaves)
 	for i := 0; i < n; i++ {
-		prog.funcs[i].buildFast(pool, prog.leaves, closureSteps, &prog.fastCalls)
+		prog.funcs[i].buildFast(pool, prog.leaves, closureSteps, methodSteps, &prog.fastCalls)
 	}
 	if err := prog.decodeClasses(p); err != nil {
 		return nil, err
