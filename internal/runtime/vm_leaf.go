@@ -380,10 +380,74 @@ func leafBinary(op *fastOp, x, y *value, wide bool) (value, bool) {
 // leaves the chain at the first Load having changed nothing.
 func (s *vmState) fastCallLeaf(win []value, op *fastOp) bool {
 	c := &s.prog.fastCalls[op.k]
-	if c.leaf == nil {
+	lf := c.leaf
+	if lf == nil {
 		return s.fastCallClosure(win, op, c)
 	}
-	return s.leafEnters(win, op, c) && s.runLeaf(win, c.leaf, c.args, nil, op.dst)
+	f := s.frames[len(s.frames)-1]
+	x := s.x
+	// What push and the loop would check or do first.
+	if s.stopped() || s.entering != nil || s.into.this != nil || s.into.scope != nil ||
+		s.into.called != nil || s.into.closure != nil || s.into.via != 0 || s.into.internal || s.into.ctor {
+		return false
+	}
+	if depth := len(x.frames) - 1 + len(s.frames); depth+1 > x.limits.depth || x.calls >= x.limits.callbacks {
+		return false
+	}
+	if n := len(s.calls); n > 0 && s.calls[n-1].depth > len(s.frames) {
+		return false
+	}
+	if s.done != nil {
+		select {
+		case <-s.done:
+			return false
+		default:
+		}
+	}
+	if win[op.dst].kind >= valueArray {
+		return false
+	}
+	// An undefined argument warns at its Load and an array or object is
+	// retained by the parameter: the plain call does both.
+	for _, a := range c.args {
+		if v := win[a].kind; v == valueUndefined || v >= valueArray {
+			return false
+		}
+	}
+	var tmp [leafTemps]value
+	at := func(r int32) *value {
+		if r < 0 {
+			return &win[c.args[-r-1]]
+		}
+		return &tmp[r]
+	}
+	wide := s.h.width == 64
+	consts := s.prog.consts
+	for i := range lf.body {
+		b := &lf.body[i]
+		var xv, yv *value
+		if b.xc {
+			xv = &consts[b.x]
+		} else {
+			xv = at(b.x)
+		}
+		if b.yc {
+			yv = &consts[b.y]
+		} else {
+			yv = at(b.y)
+		}
+		r, ok := leafBinary(b, xv, yv, wide)
+		if !ok {
+			return false
+		}
+		tmp[b.dst] = r
+	}
+	x.calls++
+	if s.h.currentCalledScope != f.called {
+		s.h.currentCalledScope = f.called
+	}
+	win[op.dst] = *at(lf.ret)
+	return true
 }
 
 // leafEnters reports whether the call fCall makes would enter its callee
