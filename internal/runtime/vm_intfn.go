@@ -61,7 +61,13 @@ import (
 // otherwise make every level try and re-run). The counters belong to the
 // run's vmState.
 type intFn struct {
+	// code is the format's instructions one for one (op.n is 1); fast has
+	// at the start of each run of instructions intFuse combines the
+	// combined operation (op.n of them) and code's op elsewhere. tab holds
+	// the slot lists fused operations name.
 	code   []intOp
+	fast   []intOp
+	tab    []int32
 	size   int32 // registers and variables: the slots of one call
 	params int32
 	index  int32
@@ -73,12 +79,24 @@ type intFn struct {
 // intOp is one instruction of an integer function. Slot operands index the
 // call's slots: registers first, then variables.
 type intOp struct {
-	code uint8
-	bop  uint8
-	a, b int32
-	c    int32
-	k    int64
+	code  uint8
+	bop   uint8
+	flags uint8
+	n     uint8 // the instructions the operation runs, each a step
+	a, b  int32
+	c     int32
+	d, e  int32
+	k     int64
 }
+
+// flags of the fused operations: an operand that is the constant k, and a
+// Branch target at or before the Branch (a backward edge, which polls).
+const (
+	fXK uint8 = 1 << iota
+	fYK
+	fBackT
+	fBackF
+)
 
 const (
 	iNop    uint8 = iota // Local, Drop: only the step
@@ -92,6 +110,13 @@ const (
 	iPush                // send slot a
 	iCall                // call intFns[b] with c arguments into slot a
 	iRet                 // return slot a
+	// Fused: x is slot b or k (fXK), y slot c or k (fYK).
+	iFBin  // slot a = x (bop) y
+	iFBr   // x (bop) y ? pc d : pc e
+	iFRet  // return x (bop) y
+	iFLRet // return slot b
+	iFCall // call intFns[b] with the c slots at tab[d:] into slot a
+	iFPro  // slot tab[d+2i] = slot tab[d+2i+1], i < c
 )
 
 // The operations of iBin.
@@ -475,6 +500,7 @@ func intFnsOf(p *Program) []*intFn {
 		for pc := range f.code {
 			in := &f.code[pc]
 			op := &t.code[pc]
+			op.n = 1
 			switch in.op {
 			case bytecode.OpLocal, bytecode.OpDrop:
 				op.code = iNop
@@ -525,6 +551,7 @@ func intFnsOf(p *Program) []*intFn {
 				op.code = iNop
 			}
 		}
+		intFuse(p, f, t, loc)
 		fns[i] = t
 	}
 	if !found {
@@ -587,6 +614,137 @@ func (s *vmState) callInt(t *intFn, f *vmFrame, in *vmInstr) bool {
 	return true
 }
 
+// intFuse builds t.fast: runs of f's instructions combined into one
+// operation each, which charges their steps together. A combined run reads
+// its operands where the Loads and Consts it absorbs would have put them
+// and does not write those registers, nor the register a fused Branch
+// reads: each is killed by the instruction that reads it, and the
+// analysis rejects a read of a killed register, so no instruction reads
+// them afterwards. An instruction that a jump reaches in the middle of a
+// run keeps its own operation in fast, so jumping there runs the rest of
+// the run one by one, as the plain loop would.
+func intFuse(p *Program, f *vmFunction, t *intFn, loc map[uint32]int32) {
+	code := f.code
+	t.fast = append([]intOp(nil), t.code...)
+	killed := func(in *vmInstr, r uint32) bool {
+		for _, k := range f.kills[in.kill : in.kill+uint32(in.nkill)] {
+			if k == r {
+				return true
+			}
+		}
+		return false
+	}
+	free := func(pc int) bool { return t.fast[pc].n == 1 }
+	// The prologue: Locals, then Stores into variables.
+	k := 0
+	for k < len(code) && code[k].op == bytecode.OpLocal {
+		k++
+	}
+	m := 0
+	for k+m < len(code) && code[k+m].op == bytecode.OpStore {
+		m++
+	}
+	if k+m >= 2 && k+m <= 255 {
+		d := int32(len(t.tab))
+		for i := k; i < k+m; i++ {
+			t.tab = append(t.tab, loc[code[i].a], int32(code[i].b))
+		}
+		t.fast[0] = intOp{code: iFPro, n: uint8(k + m), c: int32(m), d: d}
+	}
+	for pc := range code {
+		in := &code[pc]
+		switch in.op {
+		case bytecode.OpBinary:
+			if in.b == in.c {
+				continue
+			}
+			op := intOp{code: iFBin, bop: t.code[pc].bop, a: int32(in.a), b: int32(in.b), c: int32(in.c)}
+			start := pc
+			for range 2 {
+				prev := start - 1
+				if prev < 0 || !free(prev) {
+					break
+				}
+				src := &code[prev]
+				if src.nkill != 0 || src.op != bytecode.OpLoad && src.op != bytecode.OpConst {
+					break
+				}
+				var x bool
+				switch {
+				case src.a == in.b && op.b == int32(in.b) && op.flags&fXK == 0:
+					x = true
+				case src.a == in.c && op.c == int32(in.c) && op.flags&fYK == 0:
+				default:
+					prev = -1
+				}
+				if prev < 0 || !killed(in, src.a) {
+					break
+				}
+				if src.op == bytecode.OpConst {
+					if op.flags&(fXK|fYK) != 0 {
+						break
+					}
+					op.k = t.code[prev].k
+					if x {
+						op.flags |= fXK
+					} else {
+						op.flags |= fYK
+					}
+				} else if x {
+					op.b = loc[src.b]
+				} else {
+					op.c = loc[src.b]
+				}
+				start = prev
+			}
+			end := pc
+			if next := pc + 1; next < len(code) {
+				nx := &code[next]
+				switch {
+				case nx.op == bytecode.OpBranch && nx.a == in.a && quickCompareOp(bytecode.BinaryOp(in.aux)) && killed(nx, in.a):
+					op.code, op.d, op.e = iFBr, int32(nx.b), int32(nx.c)
+					if int(nx.b) <= next {
+						op.flags |= fBackT
+					}
+					if int(nx.c) <= next {
+						op.flags |= fBackF
+					}
+					end = next
+				case nx.op == bytecode.OpReturn && nx.a == in.a:
+					op.code = iFRet
+					end = next
+				}
+			}
+			if n := end - start + 1; n >= 2 && free(start) {
+				op.n = uint8(n)
+				t.fast[start] = op
+			}
+		case bytecode.OpReturn:
+			if pc > 0 && free(pc-1) && code[pc-1].op == bytecode.OpLoad && code[pc-1].a == in.a {
+				t.fast[pc-1] = intOp{code: iFLRet, n: 2, b: loc[code[pc-1].b]}
+			}
+		case bytecode.OpCall:
+			c := int(in.c)
+			start := pc - c
+			if c == 0 || c > 200 || start < 0 || !free(start) {
+				continue
+			}
+			ok := true
+			for i := start; i < pc; i++ {
+				ok = ok && code[i].op == bytecode.OpPush
+			}
+			if !ok {
+				continue
+			}
+			d := int32(len(t.tab))
+			for i := start; i < pc; i++ {
+				t.tab = append(t.tab, int32(code[i].a))
+			}
+			t.fast[start] = intOp{code: iFCall, n: uint8(c + 1), a: int32(in.a), b: int32(in.b), c: int32(c), d: d}
+		}
+	}
+}
+
 // runInt runs the call of t with the integer arguments args and returns its
 // result, or false having committed nothing. See the comment of intFn.
 func (s *vmState) runInt(t *intFn, args []value) (int64, bool) {
@@ -633,22 +791,34 @@ func (s *vmState) runInt(t *intFn, args []value) (int64, bool) {
 		return 0, false
 	}
 	fn := t
-	code := fn.code
+	code, fast := fn.code, fn.fast
 	base := int32(0)
 	top := t.size
 	pc := int32(0)
+	var (
+		i, j, r int64
+		op      *intOp
+		g       *intFn
+		argv    []int32
+		argc    int
+	)
 	for {
-		steps++
+		if uint(pc) >= uint(len(code)) {
+			return 0, false
+		}
+		op = &fast[pc]
+		// A run whose steps reach the next step check runs one by one,
+		// so that the check falls where the loop makes it.
+		if steps+int64(op.n) >= next {
+			op = &code[pc]
+		}
+		steps += int64(op.n)
 		if steps >= next {
 			if steps > limit || cancelled() {
 				return 0, false
 			}
 			next = min(limit+1, steps+vmPollInterval)
 		}
-		if uint(pc) >= uint(len(code)) {
-			return 0, false
-		}
-		op := &code[pc]
 		switch op.code {
 		case iNop:
 		case iCheck:
@@ -659,9 +829,21 @@ func (s *vmState) runInt(t *intFn, args []value) (int64, bool) {
 			stack[base+op.a] = op.k
 		case iMove:
 			stack[base+op.a] = stack[base+op.b]
-		case iBin:
-			i, j := stack[base+op.b], stack[base+op.c]
-			var r int64
+		case iFPro:
+			for q := op.d; q < op.d+2*op.c; q += 2 {
+				stack[base+fn.tab[q]] = stack[base+fn.tab[q+1]]
+			}
+		case iBin, iFBin, iFBr, iFRet:
+			if op.flags&fXK != 0 {
+				i = op.k
+			} else {
+				i = stack[base+op.b]
+			}
+			if op.flags&fYK != 0 {
+				j = op.k
+			} else {
+				j = stack[base+op.c]
+			}
 			switch op.bop {
 			case ibAdd:
 				r = i + j
@@ -705,22 +887,36 @@ func (s *vmState) runInt(t *intFn, args []value) (int64, bool) {
 			if !wide && op.bop <= ibXor && (r < math.MinInt32 || r > math.MaxInt32) {
 				return 0, false
 			}
+			switch op.code {
+			case iFBr:
+				target, back := op.e, op.flags&fBackF != 0
+				if r != 0 {
+					target, back = op.d, op.flags&fBackT != 0
+				}
+				if back && cancelled() {
+					return 0, false
+				}
+				pc = target
+				continue
+			case iFRet:
+				goto ret
+			}
 			stack[base+op.a] = r
 		case iUn:
-			v := stack[base+op.b]
+			r = stack[base+op.b]
 			switch op.bop {
 			case iuNeg:
 				// -PHP_INT_MIN of the width is a float.
-				if v == math.MinInt64 || !wide && v == math.MinInt32 {
+				if r == math.MinInt64 || !wide && r == math.MinInt32 {
 					return 0, false
 				}
-				v = -v
+				r = -r
 			case iuNot:
-				v = b2i(v == 0)
+				r = b2i(r == 0)
 			case iuBitNot:
-				v = ^v
+				r = ^r
 			}
-			stack[base+op.a] = v
+			stack[base+op.a] = r
 		case iBranch:
 			target := op.c
 			if stack[base+op.a] != 0 {
@@ -739,52 +935,68 @@ func (s *vmState) runInt(t *intFn, args []value) (int64, bool) {
 			continue
 		case iPush:
 			pend = append(pend, stack[base+op.a])
-		case iCall:
+		case iCall, iFCall:
 			if depth+1 > maxDepth || calls >= maxCalls {
 				return 0, false
 			}
 			calls++
 			depth++
-			g := fns[op.b]
-			frames = append(frames, intFrame{fn: fn, pc: pc, base: base, dest: op.a})
-			base = top
+			g = fns[op.b]
+			argc = int(op.c)
+			frames = append(frames, intFrame{fn: fn, pc: pc + int32(op.n) - 1, base: base, dest: op.a})
+			nb := top
 			top += g.size
 			if int(top) > len(stack) {
 				grown := make([]int64, 2*int(top))
 				copy(grown, stack)
 				stack = grown
 			}
-			n := len(pend) - int(op.c)
-			copy(stack[base:], pend[n:])
-			pend = pend[:n]
-			fn, code, pc = g, g.code, 0
+			if op.code == iFCall {
+				argv = fn.tab[op.d : op.d+int32(argc)]
+				for q, a := range argv {
+					stack[nb+int32(q)] = stack[base+a]
+				}
+			} else {
+				n := len(pend) - argc
+				copy(stack[nb:], pend[n:])
+				pend = pend[:n]
+			}
+			base = nb
+			fn, code, fast, pc = g, g.code, g.fast, 0
 			if cancelled() {
 				return 0, false
 			}
 			continue
+		case iFLRet:
+			r = stack[base+op.b]
+			goto ret
 		case iRet:
-			r := stack[base+op.a]
-			if len(frames) == 0 {
-				// The poll after the outer Return left its frame.
-				if cancelled() {
-					return 0, false
-				}
-				s.steps, s.next, x.calls = steps, next, calls
-				return r, true
+			r = stack[base+op.a]
+			goto ret
+		}
+		pc += int32(op.n)
+		continue
+	ret:
+		if len(frames) == 0 {
+			// The poll after the outer Return left its frame.
+			if cancelled() {
+				return 0, false
 			}
+			s.steps, s.next, x.calls = steps, next, calls
+			return r, true
+		}
+		{
 			c := frames[len(frames)-1]
 			frames = frames[:len(frames)-1]
 			top = base
-			fn, code, base = c.fn, c.fn.code, c.base
+			fn, code, fast, base = c.fn, c.fn.code, c.fn.fast, c.base
 			stack[base+c.dest] = r
 			depth--
 			pc = c.pc + 1
-			if cancelled() {
-				return 0, false
-			}
-			continue
 		}
-		pc++
+		if cancelled() {
+			return 0, false
+		}
 	}
 }
 
