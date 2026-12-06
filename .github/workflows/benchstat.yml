@@ -324,9 +324,10 @@ jobs:
           set -euo pipefail
           name="stage9-pair-${{ matrix.arch }}"
           { uname -a; nproc; grep -m1 'model name' /proc/cpuinfo || true; echo "commit $(git rev-parse HEAD)"; echo "pair $BEFORE $AFTER"; } | tee "$RUNNER_TEMP/system.txt"
-          tools/benchstat-pair.sh "$name" "$BEFORE" "$AFTER" '^Benchmark(VMWorkloads|VMGenerators|VMDispatch|VMFrames|VMLocals|ExecutionCall|VMLeafCalls)$' 10 "$RUNNER_TEMP/benchstat" \
+          tools/benchstat-pair.sh "$name" "$BEFORE" "$AFTER" '^Benchmark(VMWorkloads|VMGenerators|VMDispatch|VMFrames|VMLocals|ExecutionCall|VMLeafCalls|VMChainRefusals)$' 10 "$RUNNER_TEMP/benchstat" \
             internal/runtime/vm_workloads_bench_test.go \
             internal/runtime/vm_leaf_bench_test.go \
+            internal/runtime/vm_chain_bench_test.go \
             internal/runtime/testdata/vmbench/workloads.json \
             internal/runtime/testdata/vmbench/w_arith.php \
             internal/runtime/testdata/vmbench/w_concat.php \

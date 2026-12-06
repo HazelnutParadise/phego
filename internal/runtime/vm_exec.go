@@ -234,6 +234,13 @@ type vmState struct {
 	// intWaste is the steps refused runInt calls ran and threw away in
 	// this run (vm_intfn.go).
 	intWaste int64
+	// fastMiss is, per cycle of the chain (vmFunction.fastBase plus the
+	// cycle), how its entries went in this run (vm_fast.go); nil until an
+	// entry first left at once.
+	fastMiss []leafMiss
+	// fastCode is, per function with a cycle this run turned off, the
+	// code its frames run instead (vmState.fastOffCode).
+	fastCode [][]vmInstr
 }
 
 func newVMState(p *Program, x *execution, cfg RunConfig) *vmState {

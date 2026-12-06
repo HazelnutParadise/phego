@@ -143,12 +143,86 @@ var fastDeclined func()
 var leafDeclined, leafTurnedOff func()
 
 // fastDecline reports a failed entry check at pc.
-func fastDecline(pc int) (int, int) {
+func (s *vmState) fastDecline(fn *vmFunction, pc int) (int, int) {
 	if fastDeclined != nil {
 		fastDeclined()
 	}
+	s.fastRefused(fn, pc)
 	return pc, fastNone
 }
+
+// fastMinRun is the fewest steps an entry has to run in the chain before
+// it leaves on an operand check for the entry to count as worth making.
+const fastMinRun = 8
+
+// fastRefused records that the entry at pc left the chain on a check
+// after fewer than fastMinRun steps. A loop whose every round does that,
+// such as a foreach over objects or a loop reading an array property,
+// pays the entry and the check on every round on top of the plain path.
+// A run turns the cycle off when leafStreak such entries come each within
+// leafGap steps of the previous one, as leafRefused turns an fCall off;
+// from then on its entries run the quickened instruction, as an
+// unchained loop does. The state belongs to the run's vmState.
+func (s *vmState) fastRefused(fn *vmFunction, pc int) {
+	if s.fastMiss == nil {
+		s.fastMiss = make([]leafMiss, s.prog.fastCycles)
+	}
+	m := &s.fastMiss[int(fn.fastBase)+int(fn.quick[pc].b)]
+	if m.streak > 0 && s.steps-m.last <= leafGap {
+		m.streak++
+	} else {
+		m.streak = 1
+	}
+	m.last = s.steps
+	if m.streak >= leafStreak && !m.off {
+		m.off = true
+		// A copy made before this cycle went off still chains it.
+		if s.fastCode != nil {
+			s.fastCode[fn.index] = nil
+		}
+		if fastTurnedOff != nil {
+			fastTurnedOff()
+		}
+	}
+}
+
+// fastOffCode is fn's code for this run with the entries of every cycle
+// the run turned off replaced by the quickened instruction, as the
+// unchained code has them: a loop of such a cycle then runs as it would
+// without the chain, with no entry to it on any round. The copy is the
+// run's own.
+func (s *vmState) fastOffCode(fn *vmFunction) []vmInstr {
+	if s.fastCode == nil {
+		s.fastCode = make([][]vmInstr, len(s.prog.funcs))
+	}
+	if c := s.fastCode[fn.index]; c != nil {
+		return c
+	}
+	c := make([]vmInstr, len(fn.quick))
+	copy(c, fn.quick)
+	for pc := range c {
+		if c[pc].op == opFast && s.fastMiss[int(fn.fastBase)+int(c[pc].b)].off {
+			c[pc] = fn.quickBase[pc]
+		}
+	}
+	s.fastCode[fn.index] = c
+	return c
+}
+
+// codeOf is the code the loop runs for frame f: the function's code, or
+// the run's copy of it with the cycles the run turned off unchained.
+func (s *vmState) codeOf(f *vmFrame) []vmInstr {
+	if s.fastCode != nil {
+		if c := s.fastCode[f.fn.index]; c != nil {
+			return c
+		}
+	}
+	return f.fn.quick
+}
+
+// fastTurnedOff, when set by a test, is called each time a run turns a
+// cycle off.
+var fastTurnedOff func()
 
 // runFast outcomes.
 const (
@@ -1101,12 +1175,12 @@ func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 	ck := &fn.fastChecks[fn.quick[pc].b]
 	for _, m := range ck.locs {
 		if f.locs[m.reg] != m.want {
-			return fastDecline(pc)
+			return s.fastDecline(fn, pc)
 		}
 	}
 	for _, r := range ck.regs {
 		if win[r].kind >= valueArray {
-			return fastDecline(pc)
+			return s.fastDecline(fn, pc)
 		}
 	}
 	ops := fn.fast
