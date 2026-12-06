@@ -157,7 +157,7 @@ const (
 
 // buildFast decodes f.quick into f.fast and marks the entries. It runs
 // after quicken has formed the sequences and reads nothing else.
-func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, calls *[]fastCall) {
+func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, closureSteps map[int]int, calls *[]fastCall) {
 	if len(f.quick) == 0 || &f.quick[0] == &f.code[0] {
 		return // nothing was quickened
 	}
@@ -205,6 +205,7 @@ func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, calls *[]fastCa
 		}
 		return int32(field & 0xffff), true, temp(field >> 16)
 	}
+	stepsFor := closureStepsOf(f, leaves, closureSteps)
 	var ops []fastOp
 	at := make([]int32, len(f.code))
 	for pc := range f.code {
@@ -324,6 +325,12 @@ func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, calls *[]fastCa
 			}
 			op.code, op.x, op.npc = fStore, int32(q.b), int32(pc)+1
 		case bytecode.OpLoad:
+			if pc+1 < len(f.code) && f.code[pc+1].op == bytecode.OpInitMethod {
+				if !f.closureCall(pc, stepsFor, calls, &op, local, temp) {
+					continue
+				}
+				break
+			}
 			// [Load array] ArrayGet whose key is in a register, as in
 			// $keys[$i % 8]: fElemGet with the key read from that register.
 			// The ArrayGet kills the Load's register and may kill the key
@@ -360,7 +367,7 @@ func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, calls *[]fastCa
 				continue
 			}
 			lf := leaves[call.b]
-			if lf == nil || int(call.c) != k || k != lf.params || 2*k+1+lf.steps > math.MaxUint8 || !temp(call.a) {
+			if lf == nil || lf.closure || int(call.c) != k || k != lf.params || 2*k+1+lf.steps > math.MaxUint8 || !temp(call.a) {
 				continue
 			}
 			args := make([]int32, k)

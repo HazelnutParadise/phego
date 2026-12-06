@@ -59,13 +59,18 @@ type vmLeaf struct {
 	body []fastOp
 	ret  int32 // the leafRef the Return returns
 	// steps counts the callee's instructions the call runs; params is the
-	// number of arguments a call passes.
-	steps, params int
+	// number of arguments a call passes; ncap the closure's use variables
+	// (0 for a plain function).
+	steps, params, ncap int
+	// closure marks the body of a closure, which only a Closure object
+	// enters (fastCallClosure).
+	closure bool
 }
 
 // A leafRef names where a leaf's value lives during fCall: argument i of
-// the call (the caller's variable its Load reads) as -(i+1), or temporary
-// t (0 <= t < leafTemps) as t.
+// the call (the caller's variable its Load reads) as -(i+1), use variable
+// j of a closure as -(params+j+1), or temporary t (0 <= t < leafTemps) as
+// t.
 const leafTemps = 4
 
 // leafMiss is how an fCall's refusals went in one run. An fCall that its
@@ -113,19 +118,28 @@ func (s *vmState) leafRefused(k int64) {
 }
 
 // fastCall is the operand of an fCall: the leaf it calls and the window
-// slots of the variables its Loads send as the arguments.
+// slots of the variables its Loads send as the arguments. For the call of
+// a closure in a variable ($f($i): Load, InitMethod of the callable,
+// Pushes, Checkpoint, CallPending), leaf is nil, fn is the slot of that
+// variable and steps the callee's instruction count the fastOp's step
+// count was built for: the closure found at run time must be a leaf of
+// that many steps (fastCallClosure).
 type fastCall struct {
-	leaf *vmLeaf
-	args []int32
+	leaf  *vmLeaf
+	args  []int32
+	fn    int32
+	steps int
 }
 
 // leafOf decides whether f is a leaf and describes it. It reads f.quick, so
 // it runs after quicken.
 func leafOf(f *vmFunction) *vmLeaf {
-	if f.unsupported != "" || f.closure || len(f.captures) > 0 || f.generator || f.byRef ||
-		f.handlers != nil || f.variadic || f.anyByRef || f.typed || f.returnType != "" || !f.noThis ||
+	// A closure's body may run with an object bound when it does not use
+	// $this: the leaf reads none.
+	if f.unsupported != "" || f.generator || f.byRef || !f.noThis && (!f.closure || f.usesThis) ||
+		f.handlers != nil || f.variadic || f.anyByRef || f.typed || f.returnType != "" ||
 		f.params == 0 || f.required > f.params || len(f.quick) == 0 || &f.quick[0] == &f.code[0] ||
-		f.nvals+f.locals > math.MaxInt32/2 {
+		f.nvals+f.locals > math.MaxInt32/2 || len(f.captures) > math.MaxInt32/4 || !f.closure && len(f.captures) > 0 {
 		return nil
 	}
 	pro := &f.quick[0]
@@ -133,7 +147,7 @@ func leafOf(f *vmFunction) *vmLeaf {
 		return nil
 	}
 	k, m := int(pro.a), int(pro.b)
-	lf := &vmLeaf{steps: k + m, params: f.params}
+	lf := &vmLeaf{steps: k + m, params: f.params, ncap: len(f.captures), closure: f.closure}
 	// The variable each location register names: only the prologue's
 	// Locals set them, so later instructions see these.
 	loc := make(map[uint32]int32, k)
@@ -150,6 +164,17 @@ func leafOf(f *vmFunction) *vmLeaf {
 	ref := make(map[int32]int32)
 	for i := 0; i < f.params; i++ {
 		ref[int32(i)] = -int32(i) - 1
+	}
+	// The call binds the use variables captured by value before the
+	// prologue runs (bindCaptures); one captured by reference holds a
+	// reference, which the leaf does not read.
+	for j, c := range f.captures {
+		if c.local < 0 || int(c.local) >= f.locals {
+			return nil
+		}
+		if !c.byRef {
+			ref[int32(f.nvals)+c.local] = -int32(f.params+j) - 1
+		}
 	}
 	// constOf is the constant a register holds after a plain Const of the
 	// body: `return $a * 2;` loads the 2 before the $a its Binary fuses.
@@ -354,11 +379,18 @@ func leafBinary(op *fastOp, x, y *value, wide bool) (value, bool) {
 // arguments its Loads read, its result in the Call's destination. False
 // leaves the chain at the first Load having changed nothing.
 func (s *vmState) fastCallLeaf(win []value, op *fastOp) bool {
-	f := s.frames[len(s.frames)-1]
 	c := &s.prog.fastCalls[op.k]
-	lf := c.leaf
+	if c.leaf == nil {
+		return s.fastCallClosure(win, op, c)
+	}
+	return s.leafEnters(win, op, c) && s.runLeaf(win, c.leaf, c.args, nil, op.dst)
+}
+
+// leafEnters reports whether the call fCall makes would enter its callee
+// on the plain path, checking what push and the loop would check or do
+// first, and that the arguments are values the leaf reads as they are.
+func (s *vmState) leafEnters(win []value, op *fastOp, c *fastCall) bool {
 	x := s.x
-	// What push and the loop would check or do first.
 	if s.stopped() || s.entering != nil || s.into.this != nil || s.into.scope != nil ||
 		s.into.called != nil || s.into.closure != nil || s.into.via != 0 || s.into.internal || s.into.ctor {
 		return false
@@ -386,12 +418,25 @@ func (s *vmState) fastCallLeaf(win []value, op *fastOp) bool {
 			return false
 		}
 	}
+	return true
+}
+
+// runLeaf runs lf's body on the arguments in the window slots args and the
+// use variables caps, and makes the call's last effects: it counts the
+// call, leaves the caller's called scope current and writes the result to
+// window slot dst. False, before any of that, where the plain call has to
+// make it.
+func (s *vmState) runLeaf(win []value, lf *vmLeaf, args []int32, caps []value, dst int32) bool {
 	var tmp [leafTemps]value
+	np := int32(len(args))
 	at := func(r int32) *value {
-		if r < 0 {
-			return &win[c.args[-r-1]]
+		if r >= 0 {
+			return &tmp[r]
 		}
-		return &tmp[r]
+		if i := -r - 1; i < np {
+			return &win[args[i]]
+		}
+		return &caps[-r-1-np]
 	}
 	wide := s.h.width == 64
 	consts := s.prog.consts
@@ -414,11 +459,169 @@ func (s *vmState) fastCallLeaf(win []value, op *fastOp) bool {
 		}
 		tmp[b.dst] = r
 	}
-	x.calls++
-	if s.h.currentCalledScope != f.called {
+	s.x.calls++
+	if f := s.frames[len(s.frames)-1]; s.h.currentCalledScope != f.called {
 		s.h.currentCalledScope = f.called
 	}
-	win[op.dst] = *at(lf.ret)
+	win[dst] = *at(lf.ret)
+	return true
+}
+
+// fastCallClosure runs the fCall of a closure in a variable: the leaf of
+// the closure that variable holds, called with its use variables captured
+// by value, as InitMethod of the callable, the Pushes, the Checkpoint and
+// CallPending would call it. What a frame of the closure adds to the call
+// of a function, and how this keeps it:
+//   - the closure: the Load takes an owner of it and the InitMethod's kill
+//     list drops it again; the call holds it and the return drops it
+//     again. That leaves its count as it was and buffers it as a possible
+//     cycle root (heap.release), which fastCallClosure does once the call
+//     is made. A closure of another heap or of a closed one, which
+//     release would treat apart, takes the plain path.
+//   - an object bound to the closure: the call holds it and the return
+//     drops it, which buffers it too; such a closure takes the plain path.
+//   - the use variables: bindCaptures copies each captured value into the
+//     closure's local before the prologue. One that is undefined (an
+//     implicit capture of an undefined variable, whose read would warn),
+//     an array, object or reference takes the plain path.
+//   - a closure of a magic or a native method, or one Closure::fromCallable
+//     made of a function (fake), enters some other way: plain path.
+//   - the callee is known only at run time, and the fastOp charges the
+//     steps of a callee of c.steps instructions; a closure of another
+//     length, or with another number of parameters than the call sends,
+//     takes the plain path.
+func (s *vmState) fastCallClosure(win []value, op *fastOp, c *fastCall) bool {
+	v := win[c.fn]
+	if v.kind != valueObject {
+		return false
+	}
+	o := v.object
+	cd := o.closure
+	if cd == nil || cd.fake || cd.native != 0 || cd.magic != "" || cd.this != nil || cd.fn == nil {
+		return false
+	}
+	fi := cd.fn.index
+	if fi < 0 || fi >= len(s.prog.leaves) || cd.fn != &s.prog.funcs[fi] {
+		return false
+	}
+	lf := s.prog.leaves[fi]
+	if lf == nil || !lf.closure || lf.params != len(c.args) || lf.steps != c.steps || len(cd.captures) != lf.ncap {
+		return false
+	}
+	for _, cv := range cd.captures {
+		if cv.kind == valueUndefined || cv.kind >= valueArray {
+			return false
+		}
+	}
+	h := s.h
+	if h.closed || !h.owned(&v) {
+		return false
+	}
+	if !s.leafEnters(win, op, c) || !s.runLeaf(win, lf, c.args, cd.captures, op.dst) {
+		return false
+	}
+	if o != h.rootedObject {
+		h.possibleRoot(o)
+		h.rootedObject = o
+	}
+	return true
+}
+
+// closureLeafSteps maps a number of parameters to the step count of the
+// first closure leaf with that many: the callee a call of a closure in a
+// variable is built for when its function creates no such closure itself
+// (closureCall).
+func closureLeafSteps(leaves []*vmLeaf) map[int]int {
+	var m map[int]int
+	for _, lf := range leaves {
+		if lf == nil || !lf.closure {
+			continue
+		}
+		if m == nil {
+			m = make(map[int]int)
+		}
+		if _, ok := m[lf.params]; !ok {
+			m[lf.params] = lf.steps
+		}
+	}
+	return m
+}
+
+// closureStepsOf is stepsFor of closureCall in f: the step count of the
+// first closure leaf with k parameters that f creates, or else of the
+// program's first one (global). f's code is scanned once, on first use.
+func closureStepsOf(f *vmFunction, leaves []*vmLeaf, global map[int]int) func(int) (int, bool) {
+	var own map[int]int
+	return func(k int) (int, bool) {
+		if own == nil {
+			own = make(map[int]int)
+			for pc := range f.code {
+				if in := &f.code[pc]; in.op == bytecode.OpClosure && int(in.b) < len(leaves) {
+					if lf := leaves[in.b]; lf != nil && lf.closure {
+						if _, ok := own[lf.params]; !ok {
+							own[lf.params] = lf.steps
+						}
+					}
+				}
+			}
+		}
+		if n, ok := own[k]; ok {
+			return n, true
+		}
+		n, ok := global[k]
+		return n, ok
+	}
+}
+
+// closureCall decodes, for buildFast, the call of a closure in a variable
+// at pc: Load $f, InitMethod of the callable it kills, k by-value Pushes
+// of variables, Checkpoint and CallPending into a register. The closure is
+// found at run time (fastCallClosure); the fastOp charges the steps of the
+// callee stepsFor(k) gives (closureStepsOf).
+func (f *vmFunction) closureCall(pc int, stepsFor func(int) (int, bool), calls *[]fastCall, op *fastOp,
+	local func(uint32) (int32, bool), temp func(uint32) bool) bool {
+	load := &f.code[pc]
+	if f.quick[pc].op != bytecode.OpLoad || load.aux != 0 || load.nkill != 0 || pc+1 >= len(f.code) {
+		return false
+	}
+	init := &f.code[pc+1]
+	if f.quick[pc+1].op != bytecode.OpInitMethod || init.aux != bytecode.InitCallable || init.a != load.a ||
+		init.nkill != 1 || f.kills[init.kill] != load.a {
+		return false
+	}
+	var args []int32
+	i := pc + 2
+	for ; i < len(f.code) && f.code[i].op == bytecode.OpPush; i++ {
+		push := &f.code[i]
+		if f.quick[i].op != bytecode.OpPush || push.b != 0 || push.aux != vmPushAuto || push.nkill != 0 {
+			return false
+		}
+		slot, ok := local(push.a)
+		if !ok {
+			return false
+		}
+		args = append(args, slot)
+	}
+	k := len(args)
+	if k == 0 || i+1 >= len(f.code) {
+		return false
+	}
+	cp, call := &f.code[i], &f.code[i+1]
+	if f.quick[i].op != bytecode.OpCheckpoint || cp.nkill != 0 ||
+		f.quick[i+1].op != bytecode.OpCallPending || call.aux != 0 || call.nkill != 0 {
+		return false
+	}
+	steps, ok := stepsFor(k)
+	if !ok {
+		return false
+	}
+	n := k + 4 + steps
+	fn, ok := local(load.b)
+	if !ok || n > math.MaxUint8 || !temp(load.a) || !temp(call.a) {
+		return false
+	}
+	*calls = append(*calls, fastCall{args: args, fn: fn, steps: steps})
+	op.code, op.n, op.dst, op.k, op.npc = fCall, uint8(n), int32(call.a), int64(len(*calls)-1), int32(i+2)
 	return true
 }
 
