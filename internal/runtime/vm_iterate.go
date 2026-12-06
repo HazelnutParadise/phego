@@ -419,7 +419,7 @@ func (s *vmState) iterNextTraversable(f *vmFrame, in *vmInstr) (bool, error) {
 func (s *vmState) iterFetchTraversable(f *vmFrame, in *vmInstr, o *object, byRef, first bool) (bool, error) {
 	defer func() { _ = s.releaseObject(o) }()
 	pc := f.pc
-	withKey := pc+1 < len(f.code) && f.code[pc+1].op == bytecode.OpIterKey && f.code[pc+1].b == in.a
+	withKey := pc+1 < len(f.fn.code) && f.fn.code[pc+1].op == bytecode.OpIterKey && f.fn.code[pc+1].b == in.a
 	if !first {
 		ok, err := s.iterValid(o)
 		if err != nil || !ok {
@@ -447,7 +447,7 @@ func (s *vmState) iterFetchTraversable(f *vmFrame, in *vmInstr, o *object, byRef
 // one zend_generator_ensure_initialized and one zend_generator_get_current.
 func (s *vmState) iterFetchGenerator(f *vmFrame, in *vmInstr, o *object, byRef, first bool) (bool, error) {
 	pc := f.pc
-	withKey := pc+1 < len(f.code) && f.code[pc+1].op == bytecode.OpIterKey && f.code[pc+1].b == in.a
+	withKey := pc+1 < len(f.fn.code) && f.fn.code[pc+1].op == bytecode.OpIterKey && f.fn.code[pc+1].b == in.a
 	g := o.gen
 	if err := s.genEnsureInit(o); err != nil {
 		return false, err

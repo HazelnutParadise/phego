@@ -1015,5 +1015,5 @@ func (f *vmFrame) plainAt(e *vmInstr, pc int) *vmInstr {
 	if e.c != 0 {
 		return &f.fn.quickBase[pc]
 	}
-	return &f.code[pc]
+	return &f.fn.code[pc]
 }

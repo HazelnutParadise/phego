@@ -15,7 +15,7 @@ import (
 func (s *vmState) loop() {
 	h := s.h
 	f := s.frames[len(s.frames)-1]
-	code, regs := f.quick, f.regs
+	code, regs := f.run, f.regs
 	// A new frame starts at 0; a generator's frame where it resumes.
 	pc := f.pc
 	// rerr is the error of the instruction that jumps to raise, and rv the
@@ -44,7 +44,7 @@ func (s *vmState) loop() {
 			// runs the function's code with that cycle's entries unchained.
 			if s.fastMiss != nil && s.fastMiss[int(f.fn.fastBase)+int(in.b)].off {
 				code = s.fastOffCode(f.fn)
-				f.quick = code
+				f.run = code
 				in = &code[pc]
 				goto again
 			}
@@ -79,7 +79,7 @@ func (s *vmState) loop() {
 			continue
 		case opQuickPrologue:
 			if !s.quickPrologue(f, in) {
-				in = &f.code[pc]
+				in = &f.fn.code[pc]
 				goto again
 			}
 			pc += int(in.a + in.b)
@@ -92,18 +92,18 @@ func (s *vmState) loop() {
 				in = &code[pc]
 				goto again
 			}
-			in = &f.code[pc]
+			in = &f.fn.code[pc]
 			goto again
 		case opQuickThisGet, opQuickThisSet:
 			if !s.quickThis(f, in) {
-				in = &f.code[pc]
+				in = &f.fn.code[pc]
 				goto again
 			}
 			pc += 2
 			continue
 		case opQuickElemGet:
 			if !s.quickElemGet(f, in) {
-				in = &f.code[pc]
+				in = &f.fn.code[pc]
 				goto again
 			}
 			pc += 3
@@ -114,14 +114,14 @@ func (s *vmState) loop() {
 				return
 			}
 			if !ok {
-				in = &f.code[pc]
+				in = &f.fn.code[pc]
 				goto again
 			}
 			pc = npc
 			continue
 		case opQuickIncDec:
 			if !s.quickIncDec(f, in) {
-				in = &f.code[pc]
+				in = &f.fn.code[pc]
 				goto again
 			}
 			pc++
@@ -365,7 +365,7 @@ func (s *vmState) loop() {
 				return
 			}
 			f = s.frames[len(s.frames)-1]
-			code, regs = f.quick, f.regs
+			code, regs = f.run, f.regs
 			pc = 0
 			continue
 		case bytecode.OpCallValue:
@@ -377,7 +377,7 @@ func (s *vmState) loop() {
 				return
 			}
 			f = s.frames[len(s.frames)-1]
-			code, regs = f.quick, f.regs
+			code, regs = f.run, f.regs
 			pc = 0
 			continue
 		case bytecode.OpReturn:
@@ -638,7 +638,7 @@ func (s *vmState) loop() {
 				return
 			}
 			f = s.frames[len(s.frames)-1]
-			code, regs = f.quick, f.regs
+			code, regs = f.run, f.regs
 			pc = 0
 			continue
 		case bytecode.OpDeclareClass:
@@ -837,7 +837,7 @@ func (s *vmState) loop() {
 				return
 			}
 			f = s.frames[len(s.frames)-1]
-			code, regs = f.quick, f.regs
+			code, regs = f.run, f.regs
 			pc = f.pc + 1
 			continue
 		case bytecode.OpYield, bytecode.OpYieldFrom:
@@ -967,7 +967,7 @@ func (s *vmState) loop() {
 		}
 		rerr = nil
 		f = s.frames[len(s.frames)-1]
-		code, regs = f.quick, f.regs
+		code, regs = f.run, f.regs
 		pc = f.pc
 		continue
 	ret:
@@ -1008,7 +1008,7 @@ func (s *vmState) loop() {
 			return
 		}
 		f = s.frames[len(s.frames)-1]
-		code, regs = f.quick, f.regs
+		code, regs = f.run, f.regs
 		pc = f.pc + 1
 	}
 }
