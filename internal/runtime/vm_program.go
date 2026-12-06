@@ -54,6 +54,9 @@ type Program struct {
 	// layout (W-17 stage 9B batch four).
 	leaves    []*vmLeaf
 	fastCalls []fastCall
+	// intFns are, per function, the integer functions a Call runs without
+	// frames (vm_intfn.go), or nil; nil when the program has none.
+	intFns []*intFn
 }
 
 // vmInstr is a bytecode instruction whose register operands are renumbered
@@ -455,6 +458,7 @@ func NewProgram(p *bytecode.Program) (*Program, error) {
 	for i := 0; i < n; i++ {
 		prog.funcs[i].buildFast(pool, prog.leaves, &prog.fastCalls)
 	}
+	prog.intFns = intFnsOf(prog)
 	if err := prog.decodeClasses(p); err != nil {
 		return nil, err
 	}

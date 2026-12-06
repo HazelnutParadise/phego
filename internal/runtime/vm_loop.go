@@ -340,6 +340,10 @@ func (s *vmState) loop() {
 				rerr = s.unsupported("calls returning a location")
 				goto raise
 			}
+			if fns := s.prog.intFns; fns != nil && fns[in.b] != nil && s.callInt(fns[in.b], f, in) {
+				pc++
+				continue
+			}
 			if err := s.push(&s.prog.funcs[in.b], int(in.c), in.a); err != nil {
 				rerr = err
 				goto raise
