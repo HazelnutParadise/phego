@@ -5,7 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/HazelnutParadise/phego/internal/bytecode"
 )
 
 // intPrograms call integer functions (vm_intfn.go) with every kind of
@@ -55,6 +59,13 @@ class L extends K {}
 $k = new K; echo $k->m(9), " ", K::s(5), " ", L::s(6), " ", ne(3, 4) ? "y" : "n", ne(4, 4) ? "y" : "n", un(5, 0), un(PHP_INT_MIN, 3), un(-2147483648, 1), un(-2147483647, 0), "\n";
 $s = 0; for ($i = -20; $i < 20; $i++) { $s = $s + bits($i, $i * 1000003) + cmp($i, 0); } echo $s, "\n";
 echo bits(2147483647, 65536) * 65536, " ", down(40), "\n";`},
+	{"neg", `<?php function neg($a) { return -$a; }
+echo neg(5), " ", neg(-7), " ", neg(0), "\n"; foreach ([neg(PHP_INT_MIN), neg(-2147483648), neg(-2147483647), neg(PHP_INT_MAX)] as $v) { echo $v, " "; } echo neg(PHP_INT_MIN) === -PHP_INT_MIN ? "f" : "i", neg(-PHP_INT_MAX) === PHP_INT_MAX ? "i" : "f", "\n";`},
+	{"boolret", `<?php function lt($a, $b) { return $a < $b; } function mb($a) { $x = 1; if ($a > 0) { $x = $a > 2; } return $x; }
+foreach ([lt(1, 2), lt(3, 2), lt(2, 2), mb(0), mb(1), mb(5)] as $v) { echo $v === true ? "T" : ($v === false ? "F" : "i" . $v), " "; } $r = lt(1, 2); echo $r === true ? "T" : "i", lt(5, 1) === false ? "F" : "i", "\n";`},
+	{"argc", `<?php function three($a, $b, $c) { return $a + $b + $c; } function add($a, $b) { return $a + $b; }
+echo three(1, 2, 3), " "; try { echo add(5); } catch (ArgumentCountError $e) { echo "ACE ", $e->getLine(), " "; }
+echo three(4, 5, 6), " ", add(1, 2, 3), " "; try { echo three(7, 8); } catch (ArgumentCountError $e) { echo "ACE ", $e->getLine(), "\n"; }`},
 	{"bigmul", `<?php function big($a) { return $a * 65536; } function deep($n, $a) { if ($n == 0) { return big($a); } return deep($n - 1, $a) + 1; }
 for ($i = 30000; $i < 34000; $i += 500) { echo big($i), " ", deep(20, $i), "\n"; }`},
 }
@@ -62,7 +73,7 @@ for ($i = 30000; $i < 34000; $i += 500) { echo big($i), " ", deep(20, $i), "\n";
 // intNotPrograms hold functions that must stay plain calls: a variable
 // that may be unwritten, a static variable, output, a default, a float
 // constant, a string, a by-reference parameter, a global, a call of a
-// plain function.
+// plain function, a variable that holds an integer or a boolean.
 var intNotPrograms = `<?php function u($a) { if ($a > 0) { $x = 1; } return $x + $a; }
 function st($a) { static $n = 0; $n = $n + $a; return $n; }
 function ec($a) { echo $a; return $a; }
@@ -72,7 +83,8 @@ function rf(&$a) { return $a + 1; }
 function gl($a) { global $g; return $a + $g; }
 function ca($a) { return ec($a) + 1; }
 function ok($a) { return $a + 1; }
-$g = 2; $z = 1; echo u(1), st(1), st(2), ec(5), df(1), fl(1), rf($z), gl(1), ca(1), ok(1), "\n";`
+function mb($a) { $x = 1; if ($a > 0) { $x = $a > 2; } return $x; }
+$g = 2; $z = 1; echo u(1), st(1), st(2), ec(5), df(1), fl(1), rf($z), gl(1), ca(1), ok(1), mb(5), "\n";`
 
 // intVariant is a copy of p whose integer functions run one instruction
 // at a time (unfused), or fused without skipping prologues.
@@ -163,19 +175,19 @@ func TestVMIntFnShapes(t *testing.T) {
 			got[n] = true
 		}
 	}
-	for _, name := range []string{"fib", "ev", "od", "both", "fact", "sum", "gcd", "md", "add", "bits", "cmp", "ne", "un", "down", "big", "deep"} {
+	for _, name := range []string{"fib", "ev", "od", "both", "fact", "sum", "gcd", "md", "add", "bits", "cmp", "ne", "un", "down", "big", "deep", "neg", "lt", "three"} {
 		if !got[name] {
 			t.Errorf("%s is not an integer function", name)
 		}
 	}
-	// lcmish divides; m and s are methods.
-	for _, name := range []string{"lcmish", "m", "s"} {
+	// lcmish divides; m and s are methods; mb mixes types.
+	for _, name := range []string{"lcmish", "m", "s", "mb"} {
 		if got[name] {
 			t.Errorf("%s is an integer function", name)
 		}
 	}
 	not := intFnNames(phpProgramWidth(t, intNotPrograms, 64))
-	for _, name := range []string{"u", "st", "ec", "df", "fl", "rf", "gl", "ca"} {
+	for _, name := range []string{"u", "st", "ec", "df", "fl", "rf", "gl", "ca", "mb"} {
 		if not[name] {
 			t.Errorf("%s is an integer function", name)
 		}
@@ -362,6 +374,138 @@ func TestVMIntFnWorkload(t *testing.T) {
 		intTaken, intRefused = nil, nil
 		if r.End != Completed || r.Return != any(w.Want) || taken != 1 || refused != 0 {
 			t.Fatalf("%v %v taken %d refused %d", r.End, r.Return, taken, refused)
+		}
+	}
+}
+
+// TestVMIntFnCallGuards runs callInt by itself on a Call of add under each
+// condition that has to send the call down the plain path: each refusal
+// must leave the caller's registers, the pending arguments, the steps and
+// the calls count as they were. Some of them (a destination holding an
+// array, a stop, a pending call) are not reachable from a PHP program at a
+// Call of an integer function, so they are checked here.
+func TestVMIntFnCallGuards(t *testing.T) {
+	p := phpProgramWidth(t, `<?php function add($a, $b) { return $a + $b; } echo add(40, 2);`, 64)
+	var fn *intFn
+	for _, f := range p.intFns {
+		if f != nil && f.params == 2 {
+			fn = f
+		}
+	}
+	if fn == nil {
+		t.Fatal("add is not an integer function")
+	}
+	h, err := newHeap(64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caller := &p.funcs[p.entry]
+	closed := make(chan struct{})
+	close(closed)
+	arr := value{kind: valueArray, array: &phpArray{}}
+	const dst = 0
+	cases := []struct {
+		name string
+		ok   bool
+		argc int
+		set  func(s *vmState, f *vmFrame)
+	}{
+		{"plain", true, 2, func(*vmState, *vmFrame) {}},
+		{"too few", false, 1, func(*vmState, *vmFrame) {}},
+		{"too many", false, 3, func(*vmState, *vmFrame) {}},
+		{"cancelled", false, 2, func(s *vmState, _ *vmFrame) { s.done = closed }},
+		{"stopped", false, 2, func(s *vmState, _ *vmFrame) { s.x.stop = completion{kind: endCancel} }},
+		{"entering", false, 2, func(s *vmState, _ *vmFrame) { s.entering = &vmCallInfo{} }},
+		{"into", false, 2, func(s *vmState, _ *vmFrame) { s.into.internal = true }},
+		{"depth", false, 2, func(s *vmState, _ *vmFrame) { s.x.limits.depth = 1 }},
+		{"depth ok", true, 2, func(s *vmState, _ *vmFrame) { s.x.limits.depth = 2 }},
+		{"calls", false, 2, func(s *vmState, _ *vmFrame) { s.x.calls = s.x.limits.callbacks }},
+		{"pending", false, 2, func(s *vmState, _ *vmFrame) { s.calls = []vmPendingCall{{depth: 2}} }},
+		{"dest", false, 2, func(_ *vmState, f *vmFrame) { f.regs[dst] = arr }},
+		{"string", false, 2, func(s *vmState, _ *vmFrame) { s.args[0] = stringValue("40") }},
+		{"float", false, 2, func(s *vmState, _ *vmFrame) { s.args[1] = value{kind: valueFloat, floating: 2} }},
+		{"overflow", false, 2, func(s *vmState, _ *vmFrame) { s.args[0] = value{kind: valueInt, integer: 1<<63 - 1} }},
+		{"steps", false, 2, func(s *vmState, _ *vmFrame) { s.limit, s.next = s.steps, s.steps+1 }},
+		{"turned off", false, 2, func(s *vmState, _ *vmFrame) {
+			s.intMiss = make([]uint8, len(p.intFns))
+			s.intMiss[fn.index] = intStreak
+		}},
+	}
+	for _, c := range cases {
+		win := make([]value, caller.nvals+caller.locals)
+		f := &vmFrame{fn: caller, regs: win[:caller.nvals], locals: win[caller.nvals:]}
+		x := &execution{frames: make([]executionFrame, 1), limits: executionLimits{depth: 10, callbacks: 100, output: 1}}
+		s := &vmState{prog: p, x: x, h: h, frames: []*vmFrame{f}, limit: 1 << 40, next: 1 << 40}
+		for i := 0; i < c.argc; i++ {
+			s.args = append(s.args, value{kind: valueInt, integer: []int64{40, 2, 7}[i]})
+		}
+		c.set(s, f)
+		in := &vmInstr{op: bytecode.OpCall, a: dst, b: uint32(fn.index), c: uint32(c.argc)}
+		before := append([]value(nil), win...)
+		args := append([]value(nil), s.args...)
+		calls, steps := x.calls, s.steps
+		if got := s.callInt(fn, f, in); got != c.ok {
+			t.Fatalf("%s: callInt %v, want %v", c.name, got, c.ok)
+		}
+		if !c.ok {
+			for i := range win {
+				if win[i] != before[i] {
+					t.Fatalf("%s: refused call changed register %d", c.name, i)
+				}
+			}
+			if len(s.args) != len(args) || x.calls != calls || s.steps != steps {
+				t.Fatalf("%s: refused call changed the state", c.name)
+			}
+			for i := range args {
+				if s.args[i] != args[i] {
+					t.Fatalf("%s: refused call changed argument %d", c.name, i)
+				}
+			}
+			continue
+		}
+		if len(s.args) != 0 || x.calls != calls+1 || s.steps <= steps {
+			t.Fatalf("%s: args %d calls %d steps %d", c.name, len(s.args), x.calls, s.steps)
+		}
+		if want := (value{kind: valueInt, integer: 42}); f.regs[dst] != want {
+			t.Fatalf("%s: result %+v", c.name, f.regs[dst])
+		}
+	}
+}
+
+// TestVMIntFnStepLimitEndsLoop runs an integer function that never returns
+// under a step limit and no context: runInt has to refuse when the steps
+// pass the limit, so that the run ends at the limit as the plain run does
+// instead of looping on.
+func TestVMIntFnStepLimitEndsLoop(t *testing.T) {
+	src := `<?php function spin($n) { $i = 0; while ($i >= 0) { $i = $i + 0; } return $i; } echo spin(1);`
+	if !intFnNames(phpProgramWidth(t, src, 64))["spin"] {
+		t.Fatal("spin is not an integer function")
+	}
+	for _, width := range []int{64, 32} {
+		quick := phpProgramWidth(t, src, width)
+		for _, limit := range []int64{1, 7, 100, 5000, 300000} {
+			run := func(p *Program) string {
+				cfg := vmConfig(t, width)
+				cfg.Steps = limit
+				done := make(chan RunResult, 1)
+				go func() { done <- p.Run(cfg) }()
+				select {
+				case r := <-done:
+					return fmt.Sprintf("end=%v steps=%d err=%v out=%q", r.End, r.Steps, r.Err, r.Output)
+				case <-time.After(20 * time.Second):
+					t.Fatalf("width %d limit %d: the run did not stop", width, limit)
+					return ""
+				}
+			}
+			want := run(unquickened(quick))
+			if !strings.Contains(want, "steps="+fmt.Sprint(limit)) {
+				t.Fatalf("plain run: %s", want)
+			}
+			for i, v := range []*Program{quick, intVariant(quick, true), intVariant(quick, false)} {
+				if got := run(v); got != want {
+					t.Fatalf("width %d limit %d (%d)\ngot:   %s\nplain: %s", width, limit, i, got, want)
+				}
+			}
 		}
 	}
 }

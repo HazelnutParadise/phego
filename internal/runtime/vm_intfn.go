@@ -38,9 +38,9 @@ import (
 //
 // What a frame and the loop would have done that stays visible, and how
 // runInt keeps it:
-//   - steps: every instruction is charged one step, as the loop charges it,
-//     and the step check runs before each one at the same counts: past the
-//     step limit runInt refuses, and the plain path stops at the same step.
+//   - steps: every instruction is charged one step, as the loop charges it.
+//     Past the step limit runInt refuses, and the plain path stops at the
+//     same step; the check also ends a body that never returns.
 //   - the frames and calls limits: every call checks them before it enters
 //     the callee, as push does; a call that would fail refuses the run, and
 //     the plain path fails at the same call.
@@ -866,7 +866,12 @@ func (s *vmState) runInt(t *intFn, args []value) (int64, bool) {
 	depth++
 	stack := s.intStack
 	if int(t.size) > len(stack) {
-		stack = make([]int64, max(int(t.size), 256))
+		if stack == nil && s.mem != nil && int(t.size) <= len(s.mem.ints) {
+			// The run's scratch, zeroed when it goes back to the pool.
+			stack = s.mem.ints[:]
+		} else {
+			stack = make([]int64, max(int(t.size), 256))
+		}
 	}
 	for i := range args {
 		stack[i] = args[i].integer
@@ -907,11 +912,11 @@ func (s *vmState) runInt(t *intFn, args []value) (int64, bool) {
 			return 0, false
 		}
 		op = &fast[pc]
-		// A run whose steps reach the next step check runs one by one,
-		// so that the check falls where the loop makes it.
-		if steps+int64(op.n) >= next {
-			op = &code[pc]
-		}
+		// A fused operation may carry the steps past the point where the
+		// loop would check them: the check then runs a few instructions
+		// late. Past the limit it refuses either way (the plain path stops
+		// at the exact step), and a cancellation seen a few pure
+		// instructions late is not observable.
 		steps += int64(op.n)
 		if steps >= next {
 			if steps > limit || cancelled() {

@@ -24,6 +24,9 @@ const (
 	vmScratchVals   = 48
 	vmScratchLocs   = 32
 	vmScratchElems  = 16
+	// The slots of runInt's first calls (vm_intfn.go): a call tree that
+	// needs more moves to memory the run allocates.
+	vmScratchInts = 64
 )
 
 type vmScratch struct {
@@ -33,6 +36,7 @@ type vmScratch struct {
 	vals  [vmScratchVals]value
 	locs  [vmScratchLocs]int32
 	elems [vmScratchElems]*value
+	ints  [vmScratchInts]int64
 }
 
 var vmScratchPool = sync.Pool{New: func() any { return new(vmScratch) }}
@@ -62,6 +66,7 @@ func (s *vmState) recycle(clean bool) {
 	s.mem = nil
 	s.frameObjs, s.frames = nil, nil
 	s.vals, s.locs, s.elems = vmStack[value]{}, vmStack[int32]{}, vmStack[*value]{}
+	s.intStack = nil
 	if !clean || s.nesting != 0 {
 		return
 	}
