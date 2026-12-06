@@ -307,6 +307,9 @@ func (s *vmState) createGenerator(f *vmFrame, pc int) error {
 	}
 	gf.locs = append([]int32(nil), f.locs...)
 	gf.elems = make([]*value, len(f.elems))
+	// A generator's frame runs the shared code: the run's copy belongs
+	// to the run.
+	gf.quick = f.fn.quick
 	gf.pc, gf.dest, gf.boundary, gf.generator = pc, 0, false, o
 	gf.freshV, gf.freshL, gf.freshE = false, false, false
 	gf.argBase, gf.pend, gf.leaving = 0, nil, false

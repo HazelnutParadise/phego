@@ -209,17 +209,6 @@ func (s *vmState) fastOffCode(fn *vmFunction) []vmInstr {
 	return c
 }
 
-// codeOf is the code the loop runs for frame f: the function's code, or
-// the run's copy of it with the cycles the run turned off unchained.
-func (s *vmState) codeOf(f *vmFrame) []vmInstr {
-	if s.fastCode != nil {
-		if c := s.fastCode[f.fn.index]; c != nil {
-			return c
-		}
-	}
-	return f.fn.quick
-}
-
 // fastTurnedOff, when set by a test, is called each time a run turns a
 // cycle off.
 var fastTurnedOff func()
