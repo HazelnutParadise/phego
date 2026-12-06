@@ -169,8 +169,8 @@ func (s *vmState) releaseUnwound(f *vmFrame, live []uint32, all bool, keep func(
 		f.regs[r] = value{}
 		keep(s.releaseValue(v))
 	}
-	if pc < len(f.code) {
-		vmUses(f.code[pc], free)
+	if pc < len(f.fn.code) {
+		vmUses(f.fn.code[pc], free)
 	}
 	if len(fn.calls) > 0 {
 		// The innermost call that started at or before pc, then the calls

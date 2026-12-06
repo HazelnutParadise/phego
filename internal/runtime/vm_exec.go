@@ -20,9 +20,12 @@ const vmPollInterval = 1024
 // A location register holds local index + 1 for a variable, -(index + 1)
 // for an element in elems, and zero for "not defined".
 type vmFrame struct {
-	fn   *vmFunction
-	code []vmInstr
-	pc   int
+	fn *vmFunction
+	// run is the code the loop runs for the frame: fn.quick, or the run's
+	// copy of it with the cycles the run turned off unchained
+	// (vmState.fastOffCode). The plain code is fn.code.
+	run []vmInstr
+	pc  int
 	// regs keeps the capacity of the whole window, which locals is the
 	// rest of: the fast chain addresses both through it (vm_fast.go).
 	regs   []value
@@ -234,6 +237,13 @@ type vmState struct {
 	// intWaste is the steps refused runInt calls ran and threw away in
 	// this run (vm_intfn.go).
 	intWaste int64
+	// fastMiss is, per cycle of the chain (vmFunction.fastBase plus the
+	// cycle), how its entries went in this run (vm_fast.go); nil until an
+	// entry first left at once.
+	fastMiss []leafMiss
+	// fastCode is, per function with a cycle this run turned off, the
+	// code its frames run instead (vmState.fastOffCode).
+	fastCode [][]vmInstr
 }
 
 func newVMState(p *Program, x *execution, cfg RunConfig) *vmState {
@@ -540,7 +550,7 @@ func (s *vmState) push(fn *vmFunction, argc int, dest uint32) error {
 	// Field by field: the frame object lives on the heap, and assigning
 	// the whole struct goes through the garbage collector's bulk write
 	// barrier on every call.
-	fr.fn, fr.code, fr.pc, fr.dest, fr.nargs = fn, fn.code, 0, dest, argc
+	fr.fn, fr.run, fr.pc, fr.dest, fr.nargs = fn, fn.quick, 0, dest, argc
 	if fr.this != into.this || fr.scope != into.scope || fr.called != into.called {
 		fr.this, fr.scope, fr.called = into.this, into.scope, into.called
 	}

@@ -57,6 +57,9 @@ type Program struct {
 	// intFns are, per function, the integer functions a Call runs without
 	// frames (vm_intfn.go), or nil; nil when the program has none.
 	intFns []*intFn
+	// fastCycles counts the chain's cycles of every function: the size of
+	// a run's vmState.fastMiss.
+	fastCycles int
 }
 
 // vmInstr is a bytecode instruction whose register operands are renumbered
@@ -169,6 +172,10 @@ type vmFunction struct {
 	// unsupported names a construct of the function that stage 1 cannot run;
 	// entering the function ends the run with an UnsupportedError.
 	unsupported string
+	// fastBase is the index, in the program's numbering of the chain's
+	// cycles (Program.fastCycles), of the function's first cycle. It is
+	// the last field so that the offsets the loop and push read stay.
+	fastBase int32
 }
 
 // vmCapture is one variable of a closure's use list: the local that
@@ -455,8 +462,12 @@ func NewProgram(p *bytecode.Program) (*Program, error) {
 	}
 	// The chain of a caller reads its callees' leaf descriptions, so it is
 	// built once every function is quickened.
+	closureSteps := closureLeafSteps(prog.leaves)
+	methodSteps := methodLeafSteps(prog.funcs, prog.leaves)
 	for i := 0; i < n; i++ {
-		prog.funcs[i].buildFast(pool, prog.leaves, &prog.fastCalls)
+		prog.funcs[i].buildFast(pool, prog.leaves, closureSteps, methodSteps, &prog.fastCalls)
+		prog.funcs[i].fastBase = int32(prog.fastCycles)
+		prog.fastCycles += len(prog.funcs[i].fastChecks)
 	}
 	if err := prog.decodeClasses(p); err != nil {
 		return nil, err

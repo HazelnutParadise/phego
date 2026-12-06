@@ -98,6 +98,10 @@ const (
 	// indexes the program's fastCalls, dst is the Call's destination
 	// register and n counts the caller's and the callee's instructions.
 	fCall
+	// fPropGet is [Load object] PropGet by a constant name: x is the
+	// object variable's slot, dst the destination register, k the
+	// PropGet's inline cache.
+	fPropGet
 )
 
 type fastOp struct {
@@ -139,12 +143,75 @@ var fastDeclined func()
 var leafDeclined, leafTurnedOff func()
 
 // fastDecline reports a failed entry check at pc.
-func fastDecline(pc int) (int, int) {
+func (s *vmState) fastDecline(fn *vmFunction, pc int) (int, int) {
 	if fastDeclined != nil {
 		fastDeclined()
 	}
+	s.fastRefused(fn, pc)
 	return pc, fastNone
 }
+
+// fastMinRun is the fewest steps an entry has to run in the chain before
+// it leaves on an operand check for the entry to count as worth making.
+const fastMinRun = 8
+
+// fastRefused records that the entry at pc left the chain on a check
+// after fewer than fastMinRun steps. A loop whose every round does that,
+// such as a foreach over objects or a loop reading an array property,
+// pays the entry and the check on every round on top of the plain path.
+// A run turns the cycle off when leafStreak such entries come each within
+// leafGap steps of the previous one, as leafRefused turns an fCall off;
+// from then on its entries run the quickened instruction, as an
+// unchained loop does. The state belongs to the run's vmState.
+func (s *vmState) fastRefused(fn *vmFunction, pc int) {
+	if s.fastMiss == nil {
+		s.fastMiss = make([]leafMiss, s.prog.fastCycles)
+	}
+	m := &s.fastMiss[int(fn.fastBase)+int(fn.quick[pc].b)]
+	if m.streak > 0 && s.steps-m.last <= leafGap {
+		m.streak++
+	} else {
+		m.streak = 1
+	}
+	m.last = s.steps
+	if m.streak >= leafStreak && !m.off {
+		m.off = true
+		// A copy made before this cycle went off still chains it.
+		if s.fastCode != nil {
+			s.fastCode[fn.index] = nil
+		}
+		if fastTurnedOff != nil {
+			fastTurnedOff()
+		}
+	}
+}
+
+// fastOffCode is fn's code for this run with the entries of every cycle
+// the run turned off replaced by the quickened instruction, as the
+// unchained code has them: a loop of such a cycle then runs as it would
+// without the chain, with no entry to it on any round. The copy is the
+// run's own.
+func (s *vmState) fastOffCode(fn *vmFunction) []vmInstr {
+	if s.fastCode == nil {
+		s.fastCode = make([][]vmInstr, len(s.prog.funcs))
+	}
+	if c := s.fastCode[fn.index]; c != nil {
+		return c
+	}
+	c := make([]vmInstr, len(fn.quick))
+	copy(c, fn.quick)
+	for pc := range c {
+		if c[pc].op == opFast && s.fastMiss[int(fn.fastBase)+int(c[pc].b)].off {
+			c[pc] = fn.quickBase[pc]
+		}
+	}
+	s.fastCode[fn.index] = c
+	return c
+}
+
+// fastTurnedOff, when set by a test, is called each time a run turns a
+// cycle off.
+var fastTurnedOff func()
 
 // runFast outcomes.
 const (
@@ -157,7 +224,7 @@ const (
 
 // buildFast decodes f.quick into f.fast and marks the entries. It runs
 // after quicken has formed the sequences and reads nothing else.
-func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, calls *[]fastCall) {
+func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, closureSteps map[int]int, methodSteps map[string]int, calls *[]fastCall) {
 	if len(f.quick) == 0 || &f.quick[0] == &f.code[0] {
 		return // nothing was quickened
 	}
@@ -204,6 +271,17 @@ func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, calls *[]fastCa
 			return slot, false, ok && temp(field>>16)
 		}
 		return int32(field & 0xffff), true, temp(field >> 16)
+	}
+	ofClosure := closureStepsOf(f, leaves, closureSteps)
+	stepsFor := func(init *vmInstr, k int) (int, bool) {
+		if init.aux == bytecode.InitCallable {
+			return ofClosure(k)
+		}
+		if int(init.b) >= len(consts) || consts[init.b].kind != valueString {
+			return 0, false
+		}
+		n, ok := methodSteps[methodStepsKey(consts[init.b].text, k)]
+		return n, ok
 	}
 	var ops []fastOp
 	at := make([]int32, len(f.code))
@@ -324,6 +402,28 @@ func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, calls *[]fastCa
 			}
 			op.code, op.x, op.npc = fStore, int32(q.b), int32(pc)+1
 		case bytecode.OpLoad:
+			if pc+1 < len(f.code) && f.code[pc+1].op == bytecode.OpInitMethod {
+				if !f.closureCall(pc, stepsFor, calls, &op, local, temp) {
+					continue
+				}
+				break
+			}
+			// [Load object] PropGet by a constant name, as in $c->n,
+			// killing only the Load's register: fPropGet through the
+			// PropGet's inline cache.
+			if pc+1 < len(f.code) && f.code[pc+1].op == bytecode.OpPropGet {
+				get := &f.code[pc+1]
+				if q.aux != 0 || q.nkill != 0 || f.quick[pc+1].op != bytecode.OpPropGet || get.aux != 0 || get.cache == 0 ||
+					get.b != q.a || get.a == q.a || get.nkill != 1 || f.kills[get.kill] != q.a {
+					continue
+				}
+				var ok bool
+				if op.x, ok = local(q.b); !ok || !temp(q.a) || !temp(get.a) {
+					continue
+				}
+				op.code, op.n, op.dst, op.k, op.npc = fPropGet, 2, int32(get.a), int64(get.cache), int32(pc)+2
+				break
+			}
 			// [Load array] ArrayGet whose key is in a register, as in
 			// $keys[$i % 8]: fElemGet with the key read from that register.
 			// The ArrayGet kills the Load's register and may kill the key
@@ -360,7 +460,7 @@ func (f *vmFunction) buildFast(consts []value, leaves []*vmLeaf, calls *[]fastCa
 				continue
 			}
 			lf := leaves[call.b]
-			if lf == nil || int(call.c) != k || k != lf.params || 2*k+1+lf.steps > math.MaxUint8 || !temp(call.a) {
+			if lf == nil || lf.closure || lf.method || int(call.c) != k || k != lf.params || 2*k+1+lf.steps > math.MaxUint8 || !temp(call.a) {
 				continue
 			}
 			args := make([]int32, k)
@@ -928,7 +1028,51 @@ func (s *vmState) fastOther(win []value, op *fastOp) bool {
 	if op.code == fCall {
 		return s.fastCall(win, op)
 	}
+	if op.code == fPropGet {
+		return s.fastPropGet(win, op)
+	}
 	return false
+}
+
+// fastPropGet runs fPropGet for fastOther: a declared property of the
+// object in variable x read into register dst, as Load and a PropGet that
+// hits its inline cache do. It reports false, having changed nothing,
+// unless both take their plain path: the variable holds an object of this
+// run that is not lazy, the cache matches its class and the frame's scope,
+// and the property holds a value that is not an array, object or
+// reference target of those kinds. The Load takes an owner of the object
+// and the PropGet's kill list drops it again, which leaves its count as it
+// was and buffers it as a possible cycle root (heap.release); fastPropGet
+// buffers it the same way.
+func (s *vmState) fastPropGet(win []value, op *fastOp) bool {
+	v := win[op.x]
+	if v.kind != valueObject || s.caches == nil {
+		return false
+	}
+	o, h := v.object, s.h
+	if h.closed || o.lazy != nil || o.props == nil || !h.owned(&v) {
+		return false
+	}
+	c := &s.caches[op.k-1]
+	if !c.readable || c.class != o.class || c.scope != s.frames[len(s.frames)-1].scope {
+		return false
+	}
+	p := o.props.declared[c.slot]
+	if p.kind == valueUndefined {
+		return false
+	}
+	if p.kind == valueReference {
+		p = p.ref.target
+	}
+	if p.kind >= valueArray {
+		return false
+	}
+	win[op.dst] = p
+	if o != h.rootedObject {
+		h.possibleRoot(o)
+		h.rootedObject = o
+	}
+	return true
 }
 
 // fastCall runs fCall: the leaf call, or false (reported to leafDeclined)
@@ -1020,12 +1164,12 @@ func (s *vmState) runFast(f *vmFrame, pc int) (int, int) {
 	ck := &fn.fastChecks[fn.quick[pc].b]
 	for _, m := range ck.locs {
 		if f.locs[m.reg] != m.want {
-			return fastDecline(pc)
+			return s.fastDecline(fn, pc)
 		}
 	}
 	for _, r := range ck.regs {
 		if win[r].kind >= valueArray {
-			return fastDecline(pc)
+			return s.fastDecline(fn, pc)
 		}
 	}
 	ops := fn.fast
@@ -1081,7 +1225,7 @@ chain:
 			}
 			op = &ops[op.next]
 			continue
-		case fElemGet, fIterNext, fIterKey, fStore, fArraySet, fCall:
+		case fElemGet, fIterNext, fIterKey, fStore, fArraySet, fCall, fPropGet:
 			if !s.fastOther(win, op) {
 				break chain
 			}

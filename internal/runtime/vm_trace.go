@@ -147,7 +147,7 @@ func (s *vmState) traceFrames(internal string, args []value) []vmTraceFrame {
 			// While the omitted parameters are being filled the call is
 			// still at ZEND_CHECK_UNDEF_ARGS, which carries the line of the
 			// last argument: the Checkpoint before CallPending.
-			if c.holePC >= 0 && f.pc <= int(c.holePC) && caller.pc > 0 && caller.code[caller.pc-1].op == bytecode.OpCheckpoint {
+			if c.holePC >= 0 && f.pc <= int(c.holePC) && caller.pc > 0 && caller.fn.code[caller.pc-1].op == bytecode.OpCheckpoint {
 				line = int(caller.fn.lines[caller.pc-1])
 			}
 		}

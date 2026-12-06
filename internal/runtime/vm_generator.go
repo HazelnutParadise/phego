@@ -307,6 +307,9 @@ func (s *vmState) createGenerator(f *vmFrame, pc int) error {
 	}
 	gf.locs = append([]int32(nil), f.locs...)
 	gf.elems = make([]*value, len(f.elems))
+	// A generator's frame runs the shared code: the run's copy belongs
+	// to the run.
+	gf.run = f.fn.quick
 	gf.pc, gf.dest, gf.boundary, gf.generator = pc, 0, false, o
 	gf.freshV, gf.freshL, gf.freshE = false, false, false
 	gf.argBase, gf.pend, gf.leaving = 0, nil, false
@@ -368,7 +371,7 @@ func (s *vmState) genCurrentAfter(g *vmGenerator, failing bool) *vmGenerator {
 				retain(inner.value)
 				_ = s.releaseValue(cur.value)
 				cur.value = inner.value
-				if r := cur.frame.code[cur.frame.pc]; r.a < uint32(len(cur.frame.regs)) {
+				if r := cur.frame.fn.code[cur.frame.pc]; r.a < uint32(len(cur.frame.regs)) {
 					retain(inner.retval)
 					_ = s.setReg(cur.frame.regs, r.a, inner.retval)
 					_ = s.releaseValue(inner.retval)
@@ -499,7 +502,7 @@ func (s *vmState) genResumeNext(r *vmResumeState, out *completion) (bool, error)
 			r.delegator = og
 		case o.kind != endNormal && o.kind != endReturn:
 			return false, *o
-		case g.frame != nil && g.frame.code[g.frame.pc].op == bytecode.OpYieldFrom:
+		case g.frame != nil && g.frame.fn.code[g.frame.pc].op == bytecode.OpYieldFrom:
 			// yield from was used: resume what it delegates to.
 			r.delegator = g
 			if g, err = s.genCur(og); err != nil {
@@ -1062,7 +1065,7 @@ func (s *vmState) genLeft(gf *vmFrame, out *completion) (int, error) {
 // value of its own, not one of a yield from: genResumeNext would end the
 // resume there.
 func genYieldedOwn(r *vmResume, gf *vmFrame) bool {
-	return r.st.g == r.st.og && gf.code[gf.pc].op != bytecode.OpYieldFrom
+	return r.st.g == r.st.og && gf.fn.code[gf.pc].op != bytecode.OpYieldFrom
 }
 
 // genYielded and genReturned go on with the top resume after generator
@@ -1119,7 +1122,7 @@ func (s *vmState) genMethodYielded(r *vmResume, g *vmGenerator) bool {
 		return s.raise(s.internal("a method of Generator finished without its pending call"))
 	}
 	pc := f.pc
-	in := &f.code[pc]
+	in := &f.fn.code[pc]
 	out := nullValue()
 	if r.native != genNext {
 		out = genCopyOut(g.value)
@@ -1154,7 +1157,7 @@ func (s *vmState) genReturned(gf *vmFrame, v value) bool {
 func (s *vmState) genFinish() bool {
 	f := s.frames[len(s.frames)-1]
 	pc := f.pc
-	in := &f.code[pc]
+	in := &f.fn.code[pc]
 	if in.op == bytecode.OpCallPending {
 		if err := s.genCallResumed(in); err != nil {
 			if isResumed(err) {

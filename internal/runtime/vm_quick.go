@@ -504,7 +504,7 @@ func (s *vmState) quickPrologue(f *vmFrame, q *vmInstr) bool {
 	if s.steps+int64(k+m)-1 >= s.next {
 		return false
 	}
-	code := f.code
+	code := f.fn.code
 	for i := 0; i < k; i++ {
 		f.locs[code[i].a] = int32(code[i].b) + 1
 	}
@@ -539,7 +539,7 @@ func (s *vmState) quickArgs(f *vmFrame, q *vmInstr, pc int) int {
 	if s.steps+int64(2*k) >= s.next {
 		return 0
 	}
-	loads := f.code[pc : pc+k]
+	loads := f.fn.code[pc : pc+k]
 	for i := range loads {
 		in := &loads[i]
 		l := f.locs[in.b]
