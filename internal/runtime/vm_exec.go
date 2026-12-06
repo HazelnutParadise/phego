@@ -224,6 +224,16 @@ type vmState struct {
 	// leafMiss is, per fCall of the program (op.k), how its plain-path
 	// refusals went in this run (vm_leaf.go); nil until the first one.
 	leafMiss []leafMiss
+	// The scratch of runInt (vm_intfn.go), kept between its calls in this
+	// run; they hold only integers. intMiss counts, per function, the
+	// refusals in a row; nil until the first one.
+	intStack  []int64
+	intFrames []intFrame
+	intArgs   []int64
+	intMiss   []uint8
+	// intWaste is the steps refused runInt calls ran and threw away in
+	// this run (vm_intfn.go).
+	intWaste int64
 }
 
 func newVMState(p *Program, x *execution, cfg RunConfig) *vmState {

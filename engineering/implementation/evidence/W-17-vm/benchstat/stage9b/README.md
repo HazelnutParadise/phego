@@ -58,6 +58,9 @@ uploaded, unchanged; `*.system.txt` names the runner's CPU and the commit.
 | `49-refused-efaaeec-b794109` | main against fCalls a run turns off after a streak of refusals, declining every entry of their cycle; adds BenchmarkVMLeafCalls | 47533387746 |
 | `50-quickcall-efaaeec-043cef7` | main against the off state tested in fastCall and the quickened call run after the chain leaves at an fCall | 47536243450 |
 | `51-sometimes-efaaeec-2cfe7b7` | the same with BenchmarkVMLeafCalls/sometimes keeping its chain (the merged head) | 47538315385 |
+| `52-intfn-2ec31fe-d8f0a84` | batch five: main against integer call trees run without frames (runInt), first version | 47604558389 |
+| `53-intscratch-2ec31fe-28169dc` | main against runInt fused, its first stack in the run's scratch and every guard tested | 47608730785 |
+| `54-review-2ec31fe-d379c84` | main against the review fixes (refused-work budget, worklist analysis); the merged head | 47612001563 |
 
 `workloads-vs-php-<arch>.table.md` is the table to read. Its target column
 is 0.2 times PHP's time per element. "Go native" and "ideal interpreter"

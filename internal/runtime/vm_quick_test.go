@@ -21,6 +21,7 @@ func unquickened(p *Program) *Program {
 		q.funcs[i].quick = q.funcs[i].code
 		q.funcs[i].plainReturn = true
 	}
+	q.intFns = nil
 	return &q
 }
 

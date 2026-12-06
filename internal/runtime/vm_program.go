@@ -54,6 +54,9 @@ type Program struct {
 	// layout (W-17 stage 9B batch four).
 	leaves    []*vmLeaf
 	fastCalls []fastCall
+	// intFns are, per function, the integer functions a Call runs without
+	// frames (vm_intfn.go), or nil; nil when the program has none.
+	intFns []*intFn
 }
 
 // vmInstr is a bytecode instruction whose register operands are renumbered
@@ -458,6 +461,9 @@ func NewProgram(p *bytecode.Program) (*Program, error) {
 	if err := prog.decodeClasses(p); err != nil {
 		return nil, err
 	}
+	// After decodeClasses, which marks the methods (memberFunc) that
+	// cannot be integer functions.
+	prog.intFns = intFnsOf(prog)
 	// A method or an initializer is no function: a callable string that
 	// spells its bare name must not reach it.
 	for name, i := range prog.byName {
