@@ -89,6 +89,9 @@ $g = 2; $z = 1; echo u(1), st(1), st(2), ec(5), df(1), fl(1), rf($z), gl(1), ca(
 // intVariant is a copy of p whose integer functions run one instruction
 // at a time (unfused), or fused without skipping prologues.
 func intVariant(p *Program, unfused bool) *Program {
+	if p.intFns == nil {
+		return p
+	}
 	q := *p
 	q.intFns = make([]*intFn, len(p.intFns))
 	for i, t := range p.intFns {
@@ -507,5 +510,75 @@ func TestVMIntFnStepLimitEndsLoop(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestVMIntFnNestedRefusalsBounded runs a recursion whose every level
+// calls an integer function that completes (resetting the refusal streak)
+// and recurses into a call tree that overflows at the bottom. Each level
+// refuses after running its whole subtree, and the plain path's next level
+// tries again: without the waste budget the work grew with the square of
+// the depth (1,001 refusals here). The output must still be the plain
+// one.
+func TestVMIntFnNestedRefusalsBounded(t *testing.T) {
+	src := `<?php function w($k) { $s = 0; while ($k > 0) { $s = $s + 1; $k = $k - 1; } return $s; }
+function f($n, $m) { if ($n == 0) { return $m * $m; } $a = f(0, 1); $b = w(1000); return f($n - 1, $m) + $a + $b; }
+echo f(1000, 4000000000), "\n";`
+	p := phpProgramWidth(t, src, 64)
+	if !intFnNames(p)["f"] || !intFnNames(p)["w"] {
+		t.Fatal("f and w are not integer functions")
+	}
+	cfg := func() RunConfig {
+		c := vmConfig(t, 64)
+		c.Depth = 4000
+		return c
+	}
+	want := unquickened(p).Run(cfg())
+	refused := 0
+	intRefused = func() { refused++ }
+	got := p.Run(cfg())
+	intRefused = nil
+	show := func(r RunResult) string {
+		return fmt.Sprintf("end=%v steps=%d err=%v out=%q", r.End, r.Steps, r.Err, r.Output)
+	}
+	if show(got) != show(want) {
+		t.Fatalf("got   %s\nplain %s", show(got), show(want))
+	}
+	if refused > 50 {
+		t.Fatalf("%d refusals: refused call trees still re-run at every level", refused)
+	}
+}
+
+// TestVMIntFnAnalysisLinear analyses a chain of 3,000 functions, each
+// calling the next: the return types settle one link per pass of a
+// round-based fixed point (about n*n/2 analyses), and must settle in a
+// bounded number of analyses per function with the worklist.
+func TestVMIntFnAnalysisLinear(t *testing.T) {
+	const n = 3000
+	var b strings.Builder
+	b.WriteString("<?php ")
+	for i := 0; i < n-1; i++ {
+		fmt.Fprintf(&b, "function f%d($n) { return f%d($n) + 1; }\n", i, i+1)
+	}
+	fmt.Fprintf(&b, "function f%d($n) { return $n; }\necho f0(1);", n-1)
+	analyses := 0
+	intAnalyzed = func() { analyses++ }
+	p := phpProgramWidth(t, b.String(), 64)
+	intAnalyzed = nil
+	if len(intFnNames(p)) != n {
+		t.Fatalf("%d integer functions, want %d", len(intFnNames(p)), n)
+	}
+	if analyses > 4*n {
+		t.Fatalf("%d analyses for %d functions", analyses, n)
+	}
+}
+
+// TestVMIntFnNotMethods checks that a method, which the analysis cannot
+// see as such before the classes are decoded, is no integer function.
+func TestVMIntFnNotMethods(t *testing.T) {
+	src := `<?php class K { static function si($n) { return $n + 1; } function mi($n) { return $n * 2; } } function ok($n) { return $n - 1; } echo K::si(1), (new K)->mi(2), ok(3);`
+	got := intFnNames(phpProgramWidth(t, src, 64))
+	if got["si"] || got["mi"] || !got["ok"] {
+		t.Fatalf("integer functions %v", got)
 	}
 }

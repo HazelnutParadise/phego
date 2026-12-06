@@ -231,6 +231,9 @@ type vmState struct {
 	intFrames []intFrame
 	intArgs   []int64
 	intMiss   []uint8
+	// intWaste is the steps refused runInt calls ran and threw away in
+	// this run (vm_intfn.go).
+	intWaste int64
 }
 
 func newVMState(p *Program, x *execution, cfg RunConfig) *vmState {

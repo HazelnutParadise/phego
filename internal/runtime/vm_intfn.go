@@ -58,8 +58,9 @@ import (
 //
 // A run that refuses intStreak times in a row for one function stops
 // trying it for the rest of the run (an overflow deep in a recursion would
-// otherwise make every level try and re-run). The counters belong to the
-// run's vmState.
+// otherwise make every level try and re-run), and a run whose refused
+// calls threw away more steps than it has made (plus intWasteFloor) stops
+// trying runInt at all. The counters belong to the run's vmState.
 type intFn struct {
 	// code is the format's instructions one for one (op.n is 1); fast has
 	// at the start of each run of instructions intFuse combines the
@@ -177,10 +178,18 @@ func tJoin(a, b uint8) uint8 {
 // intStreak is how many refusals in a row turn a function off for a run.
 const intStreak = 8
 
+// intWasteFloor is how many steps refused runInt calls may throw away
+// beyond the steps the run has made before the run stops trying runInt.
+const intWasteFloor = 1 << 16
+
 // intRefused, when set by a test, is called each time runInt refuses a
 // call, and intTaken each time it completes one. Tests set them before a
 // run and clear them after it; production never sets them.
 var intRefused, intTaken func()
+
+// intAnalyzed, when set by a test, is called for each analysis intFnsOf
+// runs.
+var intAnalyzed func()
 
 // intMaxPending bounds the arguments a body may have sent and not passed.
 const intMaxPending = 64
@@ -467,29 +476,61 @@ func intFnsOf(p *Program) []*intFn {
 	if !any {
 		return nil
 	}
-	// The return types grow from tBot and a candidate only ever stops
-	// being one, so both loops end.
-	for changed := true; changed; {
-		changed = false
-		for i := range cand {
-			if !cand[i] {
-				continue
-			}
-			r, ok := intAnalyze(p, i, cand, ret, false)
-			if !ok {
-				cand[i], changed = false, true
-			} else if r != ret[i] {
-				ret[i], changed = r, true
+	// Function i's analysis reads only the candidacy and return type of
+	// the functions it calls, so when either changes for g only g's
+	// callers run again: each function is analysed a bounded number of
+	// times (its return type grows from tBot at most twice and its
+	// candidacy changes once), not once per round of the whole program.
+	callers := make([][]int32, n)
+	for i := range cand {
+		if !cand[i] {
+			continue
+		}
+		code := p.funcs[i].code
+		for pc := range code {
+			if in := &code[pc]; in.op == bytecode.OpCall && int(in.b) < n && cand[in.b] {
+				callers[in.b] = append(callers[in.b], int32(i))
 			}
 		}
 	}
-	for changed := true; changed; {
-		changed = false
+	work := make([]int32, 0, n)
+	queued := make([]bool, n)
+	fill := func() {
 		for i := range cand {
 			if cand[i] {
-				if _, ok := intAnalyze(p, i, cand, ret, true); !ok {
-					cand[i], changed = false, true
-				}
+				work, queued[i] = append(work, int32(i)), true
+			}
+		}
+	}
+	wake := func(g int) {
+		for _, c := range callers[g] {
+			if cand[c] && !queued[c] {
+				work, queued[c] = append(work, c), true
+			}
+		}
+	}
+	// The return types grow from tBot and a candidate only ever stops
+	// being one, so both passes end.
+	for _, strict := range []bool{false, true} {
+		fill()
+		for len(work) > 0 {
+			i := int(work[len(work)-1])
+			work = work[:len(work)-1]
+			queued[i] = false
+			if !cand[i] {
+				continue
+			}
+			if intAnalyzed != nil {
+				intAnalyzed()
+			}
+			r, ok := intAnalyze(p, i, cand, ret, strict)
+			switch {
+			case !ok:
+				cand[i] = false
+				wake(i)
+			case !strict && r != ret[i]:
+				ret[i] = r
+				wake(i)
 			}
 		}
 	}
@@ -594,6 +635,15 @@ func (s *vmState) callInt(t *intFn, f *vmFrame, in *vmInstr) bool {
 		return false
 	}
 	if n := len(s.calls); n > 0 && s.calls[n-1].depth > len(s.frames) {
+		return false
+	}
+	// A refused call tree runs again on the plain path, whose calls of
+	// integer functions try runInt again: refusals nested in a recursion
+	// would make the work grow with the square of its depth. Once the
+	// thrown-away steps pass the steps the run has made, plus
+	// intWasteFloor, the run stops trying; it then does at most about
+	// twice the plain path's work.
+	if s.intWaste > s.steps+intWasteFloor {
 		return false
 	}
 	if s.intMiss != nil && s.intMiss[t.index] >= intStreak {
@@ -848,7 +898,7 @@ func intFuse(f *vmFunction, t *intFn, fns []*intFn) {
 
 // runInt runs the call of t with the integer arguments args and returns its
 // result, or false having committed nothing. See the comment of intFn.
-func (s *vmState) runInt(t *intFn, args []value) (int64, bool) {
+func (s *vmState) runInt(t *intFn, args []value) (res int64, ok bool) {
 	x := s.x
 	fns := s.prog.intFns
 	steps, next, limit := s.steps, s.next, s.limit
@@ -881,6 +931,9 @@ func (s *vmState) runInt(t *intFn, args []value) (int64, bool) {
 	defer func() {
 		// Kept for the run's next call: they hold only integers.
 		s.intStack, s.intFrames, s.intArgs = stack, frames[:0], pend[:0]
+		// What a refused run did is done again by the plain path (and
+		// a completed one set s.steps to steps).
+		s.intWaste += steps - s.steps
 	}()
 	cancelled := func() bool {
 		if done != nil {

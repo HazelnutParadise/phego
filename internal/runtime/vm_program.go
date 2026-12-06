@@ -458,10 +458,12 @@ func NewProgram(p *bytecode.Program) (*Program, error) {
 	for i := 0; i < n; i++ {
 		prog.funcs[i].buildFast(pool, prog.leaves, &prog.fastCalls)
 	}
-	prog.intFns = intFnsOf(prog)
 	if err := prog.decodeClasses(p); err != nil {
 		return nil, err
 	}
+	// After decodeClasses, which marks the methods (memberFunc) that
+	// cannot be integer functions.
+	prog.intFns = intFnsOf(prog)
 	// A method or an initializer is no function: a callable string that
 	// spells its bare name must not reach it.
 	for name, i := range prog.byName {
