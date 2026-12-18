@@ -69,6 +69,8 @@ type heap struct {
 	objects       []*object         // the object store, indexed by handle; nil when free
 	bucketSpare   []bucket          // unused slots of the current bucket chunk (see newBucket)
 	bucketChunks  int               // bucket chunks made, which sizes the next one
+	bucketBlocks  [][]bucket        // every bucket chunk made, returned to bucketPools when the run ends cleanly
+	bucketLists   [][]*bucket       // every bucket list growBuckets made, returned to bucketListPools likewise
 	liveObjects   int               // non-nil entries of objects
 	roots         map[gcNode]uint64 // possible cycle roots with buffering order
 	// rootedArray and rootedObject are the array and the object release

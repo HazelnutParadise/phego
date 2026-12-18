@@ -70,6 +70,7 @@ func (s *vmState) recycle(clean bool) {
 	if !clean || s.nesting != 0 {
 		return
 	}
+	s.h.recycleBuckets()
 	*sc = vmScratch{}
 	vmScratchPool.Put(sc)
 }
