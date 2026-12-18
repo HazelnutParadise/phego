@@ -195,8 +195,10 @@ func (a *phpArray) insert(k arrayKey, v value, width int) *bucket {
 	b := a.newBucket(k, v)
 	if a.packed() {
 		oldUsed := len(a.buckets)
-		for len(a.buckets) <= int(k.integer) {
-			a.buckets = append(a.buckets, nil)
+		if n := int(k.integer) + 1; n > len(a.buckets) {
+			a.growBuckets(n)
+			a.buckets = a.buckets[:n]
+			clear(a.buckets[oldUsed : n-1]) // holes, as the appended nils were
 		}
 		a.buckets[int(k.integer)] = b
 		if a.pointer == oldUsed {
@@ -210,6 +212,7 @@ func (a *phpArray) insert(k arrayKey, v value, width int) *bucket {
 			a.compact()
 		}
 		a.index[k] = len(a.buckets)
+		a.growBuckets(len(a.buckets) + 1)
 		a.buckets = append(a.buckets, b)
 	}
 	a.live++
@@ -236,7 +239,8 @@ func (a *phpArray) newBucket(k arrayKey, v value) *bucket {
 		return &bucket{key: k, val: v}
 	}
 	if len(h.bucketSpare) == 0 {
-		h.bucketSpare = make([]bucket, bucketChunk(h.bucketChunks))
+		h.bucketSpare = takeBucketChunk(bucketChunk(h.bucketChunks))
+		h.bucketBlocks = append(h.bucketBlocks, h.bucketSpare)
 		h.bucketChunks++
 	}
 	b := &h.bucketSpare[0]
